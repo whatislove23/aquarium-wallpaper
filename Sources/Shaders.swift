@@ -30,6 +30,7 @@ struct SOut {
     float kind;
     float seed;
     float flex;
+    float b;
 };
 
 vertex SOut vScene(uint vid [[vertex_id]], const device float* V [[buffer(0)]],
@@ -89,6 +90,7 @@ vertex SOut vScene(uint vid [[vertex_id]], const device float* V [[buffer(0)]],
     o.kind = float(k);
     o.seed = seed;
     o.flex = flex;
+    o.b = b;
     return o;
 }
 
@@ -103,7 +105,10 @@ fragment GOut fScene(SOut in [[stage_in]], constant Frame& F [[buffer(1)]], bool
     float diff = max(dot(n, L), 0.0);
     float rim = pow(1.0 - max(dot(n, view), 0.0), 3.0);
     int k = int(in.kind + 0.5);
-    float3 c = in.color * (0.32 + 0.78 * diff) + in.color * rim * 0.25;
+    float3 c = in.color * (0.22 + 0.95 * diff) + in.color * rim * 0.3;
+    float3 hv = normalize(L + view);
+    float spec = pow(max(dot(n, hv), 0.0), 24.0);
+    if (in.kind > 1.5 && in.kind < 7.5 && in.kind != 6.0) c += float3(0.9, 0.95, 1.0) * spec * 0.35;
 
     // caustics: bright wobbling nets of light on the sand and on the tops of things
     float up = max(n.y, 0.0);
@@ -120,20 +125,27 @@ fragment GOut fScene(SOut in [[stage_in]], constant Frame& F [[buffer(1)]], bool
     // water swallows colour with distance
     float dist = length(in.wpos - F.cam.xyz);
     float fog = 1.0 - exp(-max(dist - 3.5, 0.0) * F.params.y);
-    float3 water = float3(0.02, 0.07, 0.11);
+    float3 water = float3(0.0, 0.02, 0.04);
     c = mix(c, water, fog * 0.85);
     g *= 1.0 - fog * 0.6;
 
     GOut o;
     o.color = float4(c + in.color * g * 0.35, g);
     o.aux = float4(dist, in.kind, n.x, n.y);
+    if (k == 3 || k == 4 || k == 5 || k == 7) {
+        float2 gb = float2(dfdx(in.b), dfdy(in.b));
+        float l = length(gb);
+        o.aux.zw = l > 1e-6 ? gb / l : float2(0, 1);
+    }
     return o;
 }
 
 // ---------------------------------------------------------------- from pixels to letters
-constant uchar RAMP_SOLID[] = { '.', ',', ':', ';', '-', '=', '+', '*', 'o', 'x', 'O', 'X', '#', '%', '@' };
+constant char RAMP_DENSE[] = ".:-=+*oxXO0#%&8@";
+constant int RAMP_N = 16;
+constant uchar RAMP_REEF[] = { '.', ':', ';', '+', 'o', '*', 'O', '0', '8', '@' };
 constant uchar RAMP_ROCK[]  = { '.', ':', ';', '+', '=', '*', '#' };
-constant uchar RAMP_SAND[]  = { '.', '.', '.', ',', ':', '~', '~' };
+constant uchar RAMP_SAND[]  = { ' ', ' ', '.', '.', ',', '~', '~' };
 
 inline float cellDepth(texture2d<float, access::read> aux, int2 c, int2 size) {
     if (c.x < 0 || c.y < 0 || c.x >= size.x || c.y >= size.y) return 1e4;
@@ -167,36 +179,59 @@ kernel void kAscii(texture2d<float, access::read> col [[texture(0)]], texture2d<
     if (covered > 0) {
         float3 cc = sum / covered;
         glow = gsum / covered;
-        float lum = clamp(dot(cc, float3(0.35, 0.5, 0.15)) * 1.6 + glow * 0.4, 0.0, 1.0);
+        // brightness by the strongest channel, so saturated colours read as bright
+        float lum = clamp(max(cc.r, max(cc.g, cc.b)) * 1.15 + glow * 0.3, 0.0, 1.0);
         int k = int(kind + 0.5);
-        // an edge: part of the cell is empty, or a neighbour is much further away
+        bool fishy = (k == 2 || k == 3 || k == 4 || k == 5 || k == 7);
+        // a silhouette: only around fish bodies, where the water shows through next to them
         float dl = cellDepth(aux, c + int2(-1, 0), size), dr = cellDepth(aux, c + int2(1, 0), size);
         float du = cellDepth(aux, c + int2(0, -1), size), dd = cellDepth(aux, c + int2(0, 1), size);
-        float far = dmin + 0.35;
-        bool edge = (k != 6) && (covered < 4 || dl > far || dr > far || du > far || dd > far);
-        if (edge && k != 0) {
+        float far = dmin + 0.6;
+        bool edge = (k == 2) && (covered < 3 || dl > far || dr > far || du > far || dd > far);
+        if (edge) {
             float gx = min(dr, 30.0) - min(dl, 30.0), gy = min(dd, 30.0) - min(du, 30.0);
             float ax = abs(gx), ay = abs(gy) * F.params.z;
-            if (ax > 2.0 * ay) g = '|';
-            else if (ay > 2.0 * ax) g = (gy < 0) ? '_' : '-';
+            if (ax > 2.2 * ay) g = (gx > 0) ? ')' : '(';
+            else if (ay > 2.2 * ax) g = (gy < 0) ? '_' : '-';
             else g = (gx * gy > 0) ? '/' : '\\\\';
-            ink = cc * 1.15;
-        } else if (k == 6) {
-            // mostly quiet dots; the caustic glints become ripples
-            int i = clamp(int(lum * 7.0 - 1.0), 0, 6);
-            g = RAMP_SAND[i];
-            if (i < 3 && ((c.x * 7 + c.y * 3) % 4 == 0)) g = ' ';
-            ink = cc;
-        } else if (k == 0) {
-            int i = clamp(int(lum * 7.0), 0, 6);
-            g = RAMP_ROCK[i];
             ink = cc * 0.9;
+        } else if (k == 3 || k == 4 || k == 5 || k == 7) {
+            // fins and tails: strokes along their rays; the edge of the fin a little brighter
+            float2 r = aux.read(uint2(c * 2)).zw;
+            float ax = abs(r.x), ay = abs(r.y) * F.params.z;
+            if (ax > 2.0 * ay) g = '-';
+            else if (ay > 2.0 * ax) g = '|';
+            else g = (r.x * r.y > 0) ? '\\\\' : '/';
+            ink = cc * 1.05;
+        } else if (fishy) {
+            // dense letters for fish, the denser the brighter
+            float l = (k == 2) ? lum : lum * 0.75;
+            int i = clamp(int(pow(l, 0.8) * float(RAMP_N - 1)), 0, RAMP_N - 1);
+            g = uchar(RAMP_DENSE[i]);
+            ink = cc;
+        } else if (k == 6) {
+            float h = fract(sin(dot(float2(c), float2(12.9898, 78.233))) * 43758.5453);
+            float l = lum * 1.5;
+            g = (h < l) ? ((l > 0.75 && h < l * 0.5) ? '~' : (h < l * 0.35 ? ',' : '.')) : ' ';
+            ink = cc * 1.2;
+        } else if (k == 0) {
+            int i = clamp(int(lum * 8.0), 0, 6);
+            g = RAMP_ROCK[i];
+            ink = cc * 0.85;
+        } else if (covered < 4 || dl > far || dr > far || du > far || dd > far) {
+            // thin branches and the rims of corals: a stroke along the branch, from its normal
+            float2 n = float2(aux.read(uint2(c * 2)).z, aux.read(uint2(c * 2)).w);
+            float ax = abs(n.x), ay = abs(n.y);
+            if (ax > 2.0 * ay) g = '|';
+            else if (ay > 2.0 * ax) g = '-';
+            else g = (n.x * n.y > 0) ? '\\\\' : '/';
+            ink = cc * 1.1;
         } else {
-            int i = clamp(int(lum * 15.0), 0, 14);
-            g = RAMP_SOLID[i];
+            int i = clamp(int(lum * 10.0), 0, 9);
+            g = RAMP_REEF[i];
             ink = cc;
         }
-        if (glow > 0.45 && k == 1) { g = (glow > 0.8) ? '@' : 'o'; ink = cc * 1.2; }
+        if (glow > 0.35 && k == 1) { g = (glow > 0.7) ? '@' : 'o'; ink = cc * 1.3; }
     } else {
         // open water: slanted shafts of sunlight, drawn sparsely
         float u = float(c.x) + float(c.y) * 0.45;
@@ -236,7 +271,7 @@ kernel void kAscii(texture2d<float, access::read> col [[texture(0)]], texture2d<
     ink = clamp(ink, 0.0, 1.0);
     cells.write(float4(ink, float(g - 32) / 255.0), gid);
     float covg = cov[min(uint(g - 32), 95u)];
-    energy.write(float4(ink * covg + ink * glow * 0.8, 1), gid);
+    energy.write(float4(ink * covg + ink * glow * 1.3, 1), gid);
 }
 
 // ---------------------------------------------------------------- glow
@@ -256,7 +291,7 @@ kernel void kBlur(texture2d<float, access::read> src [[texture(0)]], texture2d<f
 kernel void kCombine(texture2d<float, access::read> nearT [[texture(0)]], texture2d<float, access::read> farT [[texture(1)]],
                      texture2d<float, access::write> outG [[texture(2)]], uint2 gid [[thread_position_in_grid]]) {
     if (gid.x >= outG.get_width() || gid.y >= outG.get_height()) return;
-    float3 g = 0.45 * nearT.read(gid).rgb + 0.35 * farT.read(gid).rgb;
+    float3 g = 0.75 * nearT.read(gid).rgb + 0.7 * farT.read(gid).rgb;
     outG.write(float4(clamp(g, 0.0, 1.0), 1), gid);
 }
 

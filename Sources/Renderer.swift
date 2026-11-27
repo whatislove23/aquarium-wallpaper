@@ -138,7 +138,7 @@ final class ScreenRenderer {
         for c in [m.columns.0, m.columns.1, m.columns.2, m.columns.3] { b += [c.x, c.y, c.z, c.w] }
         b += [f.light.x, f.light.y, f.light.z, 0]
         b += [f.eye.x, f.eye.y, f.eye.z, 0]
-        b += [f.time, Float(0.11), Float(1.5), Float(0)]
+        b += [f.time, Float(0.3), Float(1.5), Float(0)]
         b += [Float(cols), Float(rows), Float(moteCount), 0]
         for i in 0..<8 { let p = i < f.fish.count ? f.fish[i] : F4(0, -99, 0, 0); b += [p.x, p.y, p.z, p.w] }
         b += [Float(min(f.fish.count, 8)), 0, 0, 0]

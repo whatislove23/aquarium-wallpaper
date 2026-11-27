@@ -36,7 +36,7 @@ final class Aquarium {
         let left = camera.world(at: CGPoint(x: canvas.minX, y: canvas.midY), z: 1.5).x
         let right = camera.world(at: CGPoint(x: canvas.maxX, y: canvas.midY), z: 1.5).x
         let topY = camera.world(at: CGPoint(x: canvas.midX, y: canvas.minY), z: 1.0).y
-        let unitPerPt = Float(2 * tan(camera.fovY / 2) * 7.6) / Float(canvas.height)
+        let unitPerPt = Float(2 * tan(camera.fovY / 2) * 4.8) / Float(canvas.height)
         floorKnots = places.map { p in
             let r = p.gridRect
             return (camera.world(at: CGPoint(x: r.midX, y: r.midY), z: 1.5).x, p.floorLift * Float(first.gridRect.height) * unitPerPt)

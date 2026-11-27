@@ -23,7 +23,7 @@ func buildReef(_ L: ReefLayout) -> Mesh {
         var row: [UInt32] = []
         for x in xs {
             let y = L.floorAt(x) + 0.025 * sin(x * 3.1 + 1.7 * sin(z * 1.9)) + 0.04 * (fbm(F3(x * 0.4, 0, z * 0.4)) - 0.5)
-            let c = hex(0xB89A70) * (0.55 + 0.25 * noise3(F3(x * 2, z * 2, 0.5)))
+            let c = hex(0xB89A70) * (0.35 + 0.2 * noise3(F3(x * 2, z * 2, 0.5)))
             row.append(m.vertex(F3(x, y, z), F3(0, 1, 0), c, kind: .sand))
         }
         rows.append(row)
@@ -76,7 +76,7 @@ func buildReef(_ L: ReefLayout) -> Mesh {
             }
         }
         for _ in 0..<(2 + r.int(2)) {
-            branch(base, normalizeSafe(F3(r.range(-0.4, 0.4), 1, r.range(-0.4, 0.4))), size * 0.45, size * 0.06, 3)
+            branch(base, normalizeSafe(F3(r.range(-0.4, 0.4), 1, r.range(-0.4, 0.4))), size * 0.45, size * 0.09, 3)
         }
     }
 
@@ -107,7 +107,7 @@ func buildReef(_ L: ReefLayout) -> Mesh {
         func twig(_ p: F3, _ dir: F3, _ len: Float, _ depth: Int) {
             let q = p + dir * len
             let h0 = (p.y - base.y) / size, h1 = (q.y - base.y) / size
-            m.tube([p, (p + q) / 2, q], [0.012, 0.01, 0.008], color: { _ in color }, glow: { i in depth == 0 && i == 2 ? 0.5 : 0 },
+            m.tube([p, (p + q) / 2, q], [0.02, 0.017, 0.014], color: { _ in color }, glow: { i in depth == 0 && i == 2 ? 0.5 : 0 },
                    flexBase: 0.3 * h0, flexTop: 0.3 * h1, seed: seed, sides: 3)
             if depth > 0 {
                 for sgn: Float in [-1, 1] {
@@ -142,7 +142,7 @@ func buildReef(_ L: ReefLayout) -> Mesh {
                 let t = Float(i) / 5
                 return base + off + F3(curve * t * t * h, t * h, 0.1 * curve * t * h)
             }
-            m.tube(pts, [0.018, 0.016, 0.014, 0.011, 0.008, 0.004], color: { i in mix(hex(0x2E7A3A), hex(0x7CCB5A), t: Float(i) / 5) },
+            m.tube(pts, [0.03, 0.028, 0.025, 0.02, 0.015, 0.008], color: { i in mix(hex(0x2E7A3A), hex(0x7CCB5A), t: Float(i) / 5) },
                    glow: { _ in 0 }, flexBase: 0, flexTop: 1, seed: seed + r.float(), sides: 3)
         }
     }
@@ -174,7 +174,7 @@ func buildReef(_ L: ReefLayout) -> Mesh {
         if abs(px - L.home.x) < 1.2 && z < 2.4 { return }
         let base = floorPoint(px, z)
         let col = hex(CORAL_COLORS[r.int(CORAL_COLORS.count)])
-        let k: Float = big ? 1.5 : 1.0
+        let k: Float = big ? 1.6 : 1.1
         switch r.int(8) {
         case 0, 1: staghorn(base, size: r.range(0.8, 1.2) * k, color: col, seed: r.float())
         case 2: brain(base + F3(0, -0.06, 0), rad: r.range(0.25, 0.4) * k, color: col, seed: r.float() * 10)
@@ -185,8 +185,8 @@ func buildReef(_ L: ReefLayout) -> Mesh {
         }
     }
     var x = L.xMin - 0.6
-    while x < L.xMax + 0.6 { plant(x + r.range(-0.2, 0.2), r.range(2.2, 3.8), big: true); x += r.range(0.55, 0.95) }
-    x = L.xMin - 0.6
-    while x < L.xMax + 0.6 { plant(x + r.range(-0.2, 0.2), r.range(0.0, 1.4), big: false); x += r.range(0.7, 1.3) }
+    while x < L.xMax + 0.6 { plant(x + r.range(-0.3, 0.3), r.range(1.6, 2.8), big: true); x += r.range(1.1, 1.8) }
+    x = L.xMin
+    while x < L.xMax { plant(x + r.range(-0.3, 0.3), r.range(0.4, 1.2), big: false); x += r.range(1.6, 2.6) }
     return m
 }

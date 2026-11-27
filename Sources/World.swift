@@ -97,7 +97,7 @@ final class World {
     var biteAt: F3?, biteTime: Float = -9
     var mouse: F3?
     var mouseSpeed: Float = 0
-    var fishScale: Float = 0.8
+    var fishScale: Float = 1.1
     var rng = Rand(99)
 
     init() {

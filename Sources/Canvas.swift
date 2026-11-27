@@ -41,10 +41,10 @@ final class Camera {
         let scale = Float(canvas.height / main.height)
         fovY = 2 * atan(tan(mainFov / 2) * scale)
         // the home sits in the middle of the main screen
-        let off = Float((main.midX - canvas.midX) / canvas.height) * 2 * tan(fovY / 2) * 6.1
-        let shiftY = Float((main.midY - canvas.midY) / canvas.height) * 2 * tan(fovY / 2) * 6.1
-        eye = F3(off + pan, 0.35 + shiftY, -4.6)
-        look = F3(off + pan, -0.25 + shiftY, 1.5)
+        let off = Float((main.midX - canvas.midX) / canvas.height) * 2 * tan(fovY / 2) * 4.8
+        let shiftY = Float((main.midY - canvas.midY) / canvas.height) * 2 * tan(fovY / 2) * 4.8
+        eye = F3(off + pan, 0.2 + shiftY, -3.3)
+        look = F3(off + pan, -0.3 + shiftY, 1.5)
         view = lookAt(eye: eye, target: look, up: F3(0, 1, 0))
         // looking along +z, so mirror x to keep +x on the right of the screen
         proj = M4(diagonal: F4(-1, 1, 1, 1)) * perspective(fovY: fovY, aspect: Float(canvas.width / canvas.height), near: 0.1, far: 40)

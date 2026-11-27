@@ -54,7 +54,7 @@ final class AlignPanel: NSObject, NSWindowDelegate {
         stack.addArrangedSubview(header("Сцена"))
         stack.addArrangedSubview(row("Положення", "scene.pan", -3, 3, 0, "%.2f"))
         stack.addArrangedSubview(row("Розмір", "scene.size", 0.6, 1.6, 1, "%.2f×"))
-        stack.addArrangedSubview(row("Розмір риб", "fish.size", 0.4, 1.4, 0.8, "%.2f×"))
+        stack.addArrangedSubview(row("Розмір риб", "fish.size", 0.4, 1.8, 1.1, "%.2f×"))
         let buttons = NSStackView(views: [NSButton(title: "Фізичний розмір", target: self, action: #selector(physical)),
                                           NSButton(title: "Скинути", target: self, action: #selector(reset)),
                                           NSButton(title: "Готово", target: self, action: #selector(done))])

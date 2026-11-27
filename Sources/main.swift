@@ -19,6 +19,8 @@ if let i = args.firstIndex(of: "--snapshot") {
     for (k, sp) in SPECIES.prefix(3).enumerated() {
         aq.world.guests.append(Fish(sp, at: aq.world.home + F3(Float(k) - 1, 0.6, -0.5), seed: UInt64(k + 5)))
     }
+    aq.world.clown.scale = 1.1
+    aq.world.guests.forEach { $0.scale = 1.1 }
     for _ in 0..<Int(seconds * 60) { aq.world.step(dt: 1.0 / 60) }
     var f = aq.world.frame()
     f.eye = aq.camera.eye
