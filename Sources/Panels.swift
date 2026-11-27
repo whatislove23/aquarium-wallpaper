@@ -1,0 +1,208 @@
+import AppKit
+import simd
+
+// MARK: - aligning the screens
+
+final class AlignPanel: NSObject, NSWindowDelegate {
+    let window: NSWindow
+    unowned let app: AppDelegate
+    var labels: [String: (NSTextField, String)] = [:]
+
+    init(app: AppDelegate) {
+        self.app = app
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        super.init()
+        window.title = "Вирівнювання екранів"
+        window.isReleasedWhenClosed = false
+        window.level = .floating
+        window.delegate = self
+    }
+
+    func show() {
+        rebuild()
+        app.guides = true
+        NSApp.activate(ignoringOtherApps: true)
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+    }
+    func windowWillClose(_ n: Notification) { app.guides = false }
+
+    func header(_ s: String) -> NSTextField {
+        let t = NSTextField(labelWithString: s)
+        t.font = .boldSystemFont(ofSize: 13)
+        return t
+    }
+
+    func rebuild() {
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 8
+        stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+        labels = [:]
+        let hint = NSTextField(wrappingLabelWithString: "Поки це вікно відкрите, поверх акваріума видно рожеву сітку. Рухайте повзунки, доки лінії не стануть неперервними на межі екранів.")
+        hint.preferredMaxLayoutWidth = 440
+        stack.addArrangedSubview(hint)
+        for s in NSScreen.screens {
+            let id = screenID(s)
+            stack.addArrangedSubview(header(s.localizedName))
+            stack.addArrangedSubview(row("Горизонталь", "align.\(id).dx", -800, 800, 0, "%.0f pt"))
+            stack.addArrangedSubview(row("Вертикаль", "align.\(id).dy", -800, 800, 0, "%.0f pt"))
+            stack.addArrangedSubview(row("Масштаб", "align.\(id).zoom", 0.5, 2, 1, "%.2f×"))
+            stack.addArrangedSubview(row("Дно", "align.\(id).floor", 0, 0.9, 0, "%.2f"))
+        }
+        stack.addArrangedSubview(header("Сцена"))
+        stack.addArrangedSubview(row("Положення", "scene.pan", -3, 3, 0, "%.2f"))
+        stack.addArrangedSubview(row("Розмір", "scene.size", 0.6, 1.6, 1, "%.2f×"))
+        stack.addArrangedSubview(row("Розмір риб", "fish.size", 0.4, 1.4, 0.8, "%.2f×"))
+        let buttons = NSStackView(views: [NSButton(title: "Фізичний розмір", target: self, action: #selector(physical)),
+                                          NSButton(title: "Скинути", target: self, action: #selector(reset)),
+                                          NSButton(title: "Готово", target: self, action: #selector(done))])
+        buttons.spacing = 8
+        stack.addArrangedSubview(buttons)
+        window.contentView = stack
+        window.setContentSize(stack.fittingSize)
+    }
+
+    func row(_ title: String, _ key: String, _ lo: Double, _ hi: Double, _ def: Double, _ fmt: String) -> NSView {
+        let l = NSTextField(labelWithString: title)
+        l.widthAnchor.constraint(equalToConstant: 90).isActive = true
+        let v = Settings.double(key, def)
+        let s = NSSlider(value: v, minValue: lo, maxValue: hi, target: self, action: #selector(changed(_:)))
+        s.isContinuous = true
+        s.identifier = NSUserInterfaceItemIdentifier(key)
+        s.widthAnchor.constraint(equalToConstant: 250).isActive = true
+        let f = NSTextField(labelWithString: String(format: fmt, v))
+        f.widthAnchor.constraint(equalToConstant: 70).isActive = true
+        labels[key] = (f, fmt)
+        let r = NSStackView(views: [l, s, f])
+        r.spacing = 8
+        return r
+    }
+
+    @objc func changed(_ s: NSSlider) {
+        guard let key = s.identifier?.rawValue else { return }
+        var v = s.doubleValue
+        if key.hasSuffix(".dx") || key.hasSuffix(".dy") { v = v.rounded() }
+        Settings.d.set(v, forKey: key)
+        if let (f, fmt) = labels[key] { f.stringValue = String(format: fmt, v) }
+        app.applyLayout()
+    }
+
+    // the same size in centimetres on every screen, from the displays' physical sizes
+    @objc func physical() {
+        func ptPerMM(_ s: NSScreen) -> Double? {
+            guard let n = s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
+            let mm = CGDisplayScreenSize(CGDirectDisplayID(n.uint32Value))
+            return mm.width > 0 ? Double(s.frame.width) / Double(mm.width) : nil
+        }
+        guard let main = NSScreen.screens.first, let ref = ptPerMM(main) else { return }
+        for s in NSScreen.screens { if let p = ptPerMM(s) { Settings.d.set(p / ref, forKey: "align.\(screenID(s)).zoom") } }
+        app.applyLayout(); rebuild()
+    }
+    @objc func reset() {
+        for k in labels.keys { Settings.d.removeObject(forKey: k) }
+        app.applyLayout(); rebuild()
+    }
+    @objc func done() { window.close() }
+}
+
+// MARK: - choosing the fish
+
+final class FishPanel: NSObject {
+    let window: NSWindow
+    unowned let app: AppDelegate
+    static let maxGuests = 6
+    var portraits: [String: NSImage] = [:]
+
+    init(app: AppDelegate) {
+        self.app = app
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        super.init()
+        window.title = "Рибки"
+        window.isReleasedWhenClosed = false
+        window.level = .floating
+    }
+
+    func show() {
+        rebuild()
+        NSApp.activate(ignoringOtherApps: true)
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    // a live-rendered portrait: the species alone, side on, through the same letter renderer
+    func portrait(_ sp: Species) -> NSImage {
+        if let p = portraits[sp.id] { return p }
+        let cols = 24, rows = 8
+        let r = ScreenRenderer(cols: cols, rows: rows, px: 2)
+        let aspect = Float(cols * 12) / Float(rows * 18)
+        let view = lookAt(eye: F3(-0.05, 0.05, -1.9), target: F3(-0.05, 0, 0), up: F3(0, 1, 0))
+        r.viewProj = M4(diagonal: F4(-1, 1, 1, 1)) * perspective(fovY: 0.42, aspect: aspect, near: 0.1, far: 10) * view
+        let fish = Fish(sp, at: .zero, seed: 1)
+        fish.scale = 1 / sp.length
+        fish.yaw = 0
+        fish.phase = 1
+        fish.amp = 0.4
+        var f = FrameData()
+        f.reef = false
+        f.eye = F3(-0.05, 0.05, -1.9)
+        f.draws = [(sp.id, fish.instance())]
+        let img = r.snapshot(f, widthPt: cols * 12, heightPt: rows * 18).map { NSImage(cgImage: $0, size: NSSize(width: cols * 12 / 2 * 3 / 2, height: rows * 18 / 2 * 3 / 2)) } ?? NSImage()
+        portraits[sp.id] = img
+        return img
+    }
+
+    func card(_ i: Int) -> NSView {
+        let sp = SPECIES[i]
+        let inTank = Settings.tank.contains(sp.id)
+        let img = NSImageView(image: portrait(sp))
+        let name = NSTextField(labelWithString: sp.name)
+        name.font = .boldSystemFont(ofSize: 12)
+        name.textColor = .white
+        let b = NSButton(title: inTank ? "Прибрати" : "Додати", target: self, action: #selector(toggle(_:)))
+        b.tag = i
+        b.bezelStyle = .rounded
+        if !inTank && Settings.tank.count >= FishPanel.maxGuests { b.isEnabled = false }
+        let v = NSStackView(views: [img, name, b])
+        v.orientation = .vertical
+        v.alignment = .centerX
+        v.spacing = 6
+        v.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
+        v.wantsLayer = true
+        v.layer?.cornerRadius = 10
+        v.layer?.backgroundColor = NSColor.black.cgColor
+        v.layer?.borderWidth = inTank ? 2 : 1
+        v.layer?.borderColor = (inTank ? NSColor.systemTeal : NSColor.darkGray).cgColor
+        v.widthAnchor.constraint(equalToConstant: 236).isActive = true
+        return v
+    }
+
+    func rebuild() {
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 12
+        stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+        let hint = NSTextField(labelWithString: "Хто плаватиме разом з рибою-клоуном (до \(FishPanel.maxGuests)). Клік по порожньому робочому столу — корм.")
+        hint.textColor = .secondaryLabelColor
+        stack.addArrangedSubview(hint)
+        for start in stride(from: 0, to: SPECIES.count, by: 3) {
+            let row = NSStackView(views: (start..<min(start + 3, SPECIES.count)).map(card))
+            row.spacing = 12
+            row.alignment = .top
+            stack.addArrangedSubview(row)
+        }
+        window.contentView = stack
+        window.setContentSize(stack.fittingSize)
+    }
+
+    @objc func toggle(_ b: NSButton) {
+        let id = SPECIES[b.tag].id
+        var t = Settings.tank
+        if let k = t.firstIndex(of: id) { t.remove(at: k) } else if t.count < FishPanel.maxGuests { t.append(id) }
+        Settings.tank = t
+        app.syncGuests()
+        rebuild()
+    }
+}
