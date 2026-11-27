@@ -13,7 +13,7 @@ struct ReefLayout {
 struct PlantSpot { let pos: F3; let kind: Int }      // 0 coral tip, 1 grass, 2 sea fan, 3 home
 var REEF_SPOTS: [PlantSpot] = []
 
-let CORAL_COLORS: [UInt32] = [0xFF5C8A, 0xFF8C42, 0x9B6BFF, 0x3FD0C9, 0xFFC94A, 0xE05BD0, 0x6FE36A]
+let CORAL_COLORS: [UInt32] = [0xFF5C8A, 0xFF8C42, 0x9B6BFF, 0x3FD0C9, 0xFFC94A, 0xE05BD0]
 
 func buildReef(_ L: ReefLayout) -> Mesh {
     let m = Mesh()
@@ -197,44 +197,40 @@ func buildReef(_ L: ReefLayout) -> Mesh {
         }
     }
 
-    // sea grass: long thin blades that lean with the current
-    func grass(_ base: F3, size: Float, seed: Float) {
-        REEF_SPOTS.append(PlantSpot(pos: base + F3(0, size * 0.55, 0), kind: 1))
-        for _ in 0..<(4 + r.int(5)) {
-            let off = F3(r.range(-0.2, 0.2), 0, r.range(-0.15, 0.15))
-            let h = size * r.range(0.6, 1.3)
-            let curve = r.range(-0.3, 0.3)
-            let pts = (0..<6).map { i -> F3 in
-                let t = Float(i) / 5
-                return base + off + F3(curve * t * t * h, t * h, 0.1 * curve * t * h)
+    // the clownfish's home: a sea anemone. A short red column, a disc on top, and long tapering tentacles
+    // that curl out and up from the rim with water between them; their pale tips glow a little
+    func anemone(_ c: F3, size: Float) {
+        REEF_SPOTS.append(PlantSpot(pos: c + F3(0, size * 0.45, 0), kind: 3))
+        let column = hex(0xB8324A), disc = hex(0xE07A8C), stem = hex(0xE0607E), tip = hex(0xFFC2D2)
+        m.lathe(c + F3(0, -0.04, 0), steps: 8, around: 26,
+                profile: { t in (size * (0.3 - 0.06 * sin(PI * t)), size * 0.28 * t) },
+                color: { t, _ in column * (0.6 + 0.4 * t) }, flex: 0.02, seed: 1)
+        let top = c + F3(0, size * 0.24, 0)
+        m.lathe(top, steps: 4, around: 26, profile: { t in (size * 0.32 * t, size * 0.02 * (1 - t * t)) },
+                color: { _, _ in disc }, flex: 0.02, seed: 2)
+        let rings: [(Float, Int, Float)] = [(0.3, 22, 1.0), (0.2, 15, 0.85), (0.1, 8, 0.7)]   // radius on the disc, count, length
+        for (ri, (rr, count, lk)) in rings.enumerated() {
+            for i in 0..<count {
+                let a = TWO_PI * (Float(i) + 0.5 * Float(ri)) / Float(count) + r.range(-0.08, 0.08)
+                let out = F3(cos(a), 0, sin(a))
+                let root = top + out * rr * size
+                let len = size * lk * r.range(0.75, 0.95)
+                let flare = r.range(0.55, 0.85)
+                var pts: [F3] = [], radii: [Float] = []
+                for j in 0..<9 {
+                    let t = Float(j) / 8
+                    // out first, then curling up
+                    let d = out * flare * sin(t * 1.4) + F3(0, 0.55 + 0.35 * t, 0)
+                    pts.append(root + d * len * t)
+                    radii.append(size * 0.035 * (1 - 0.55 * t))
+                }
+                m.tube(pts, radii, color: { j in mix(stem, tip, t: pow(Float(j) / 8, 1.5)) },
+                       glow: { j in j == 8 ? 0.45 : 0 }, flexBase: 0.1, flexTop: 1, seed: r.float(), sides: 7)
             }
-            m.tube(pts, [0.03, 0.028, 0.025, 0.02, 0.015, 0.008], color: { i in mix(hex(0x2E7A3A), hex(0x7CCB5A), t: Float(i) / 5) },
-                   glow: { _ in 0 }, flexBase: 0, flexTop: 1, seed: seed + r.float(), sides: 3)
         }
     }
 
-    // the clownfish's home: a bush of soft, glowing tentacles on a mound
-    func softCoral(_ c: F3, size: Float) {
-        REEF_SPOTS.append(PlantSpot(pos: c + F3(0, size * 0.55, 0), kind: 3))
-        brain(c + F3(0, -0.05, 0), rad: size * 0.55, color: hex(0x7A4E8C), seed: 3)
-        for _ in 0..<120 {
-            let ph = r.range(0, TWO_PI), th = r.range(0.05, 1.3)
-            let n = F3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph))
-            let root = c + n * F3(0.55, 0.4, 0.55) * size
-            let dir = normalizeSafe(n + F3(0, 0.8, 0))
-            let len = size * r.range(0.45, 0.8)
-            let bend = F3(r.range(-0.3, 0.3), 0, r.range(-0.3, 0.3))
-            let pts = (0..<6).map { i -> F3 in let t = Float(i) / 5; return root + (dir + bend * t) * len * t }
-            let tip = hex(0xB8F4F0), stem = hex(0x8A6CC8)
-            // a soft tentacle with a fat, bulbous tip
-            m.tube(pts, [0.045, 0.042, 0.039, 0.036, 0.04, 0.05].map { $0 * size * 1.6 },
-                   color: { i in mix(stem, tip, t: pow(Float(i) / 5, 1.4)) }, glow: { i in i >= 4 ? 0.35 : 0.0 },
-                   flexBase: 0.05, flexTop: 1, seed: r.float(), sides: 7, bump: 0.12, bumpScale: 30)
-        }
-    }
-
-    softCoral(L.home, size: 0.75)
-    rock(floorPoint(L.home.x, L.home.z + 0.2) + F3(0, -0.12, 0), F3(1.2, 0.35, 0.8), seed: 1)
+    anemone(L.home, size: 0.9)
 
     // the rest of the reef, spread along the whole width, in a front and a back row;
     // nothing grows right where the home is
@@ -248,7 +244,8 @@ func buildReef(_ L: ReefLayout) -> Mesh {
         case 2: brain(base + F3(0, -0.06, 0), rad: r.range(0.28, 0.42) * k, color: col, seed: r.float() * 10)
         case 3: seaFan(base, size: r.range(0.9, 1.3) * k, color: col, seed: r.float())
         case 4: sponges(base, size: r.range(0.35, 0.5) * k, color: col, seed: r.float())
-        case 5, 6: grass(base, size: r.range(0.6, 1.0) * k, seed: r.float())
+        case 5: seaFan(base, size: r.range(0.9, 1.3) * k, color: col, seed: r.float())
+        case 6: brain(base + F3(0, -0.06, 0), rad: r.range(0.28, 0.42) * k, color: col, seed: r.float() * 10)
         case 7: table(base, size: r.range(0.6, 0.9) * k, color: col, seed: r.float())
         case 8: pillars(base, size: r.range(0.5, 0.8) * k, color: col, seed: r.float())
         case 9: mushroom(base, size: r.range(0.35, 0.55) * k, color: col, seed: r.float())
