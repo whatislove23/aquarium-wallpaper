@@ -244,5 +244,19 @@ func buildReef(_ L: ReefLayout) -> Mesh {
         }
         x += r.range(1.8, 3.2)
     }
+    // away from the main screen: lone corals, well apart — a few sticks, a small branching one, a sea fan
+    x = L.xMin
+    while x < L.xMax {
+        if abs(x - L.home.x) > 3.0 {
+            let base = floorPoint(x + r.range(-0.3, 0.3), r.range(0.6, 2.6))
+            let col = hex(CORAL_COLORS[r.int(CORAL_COLORS.count)])
+            switch r.int(4) {
+            case 0, 1: pillars(base, size: r.range(0.35, 0.55), color: col, seed: r.float())
+            case 2: staghorn(base, size: r.range(0.6, 0.9), color: col, seed: r.float())
+            default: seaFan(base, size: r.range(0.7, 1.0), color: col, seed: r.float())
+            }
+        }
+        x += r.range(1.4, 2.4)
+    }
     return m
 }
