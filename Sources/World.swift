@@ -126,7 +126,7 @@ final class World {
     var biteAt: F3?, biteTime: Float = -9
     var mouse: F3?
     var mouseSpeed: Float = 0
-    var fishScale: Float = 1.1
+    var fishScale: Float = 1.3
     var rng = Rand(99)
     var spots: [PlantSpot] = []
     var events: [(F3, F3, Float, Float)] = []      // a nibble or a rub: where, which way, how hard, when

@@ -28,7 +28,7 @@ func buildReef(_ L: ReefLayout) -> Mesh {
         var row: [UInt32] = []
         for x in xs {
             let y = L.floorAt(x) + 0.025 * sin(x * 3.1 + 1.7 * sin(z * 1.9)) + 0.04 * (fbm(F3(x * 0.4, 0, z * 0.4)) - 0.5)
-            let c = hex(0xB89A70) * (0.35 + 0.2 * noise3(F3(x * 2, z * 2, 0.5)))
+            let c = hex(0xA9ADB3) * (0.42 + 0.12 * noise3(F3(x * 2, z * 2, 0.5)))
             row.append(m.vertex(F3(x, y, z), F3(0, 1, 0), c, kind: .sand))
         }
         rows.append(row)
@@ -57,36 +57,40 @@ func buildReef(_ L: ReefLayout) -> Mesh {
         for i in 0..<lat { for j in 0..<lon { let j2 = (j + 1) % lon; m.quad(grid[i][j], grid[i][j2], grid[i + 1][j2], grid[i + 1][j]) } }
     }
 
-    // staghorn coral: thick, knobbly branches that fork and curve up, with rounded glowing tips
+    // branching coral: a few thick, smooth, rounded arms that fork wide apart, so there is water between them
     func staghorn(_ base: F3, size: Float, color: F3, seed: Float) {
         func branch(_ p: F3, _ dir: F3, _ len: Float, _ rad: Float, _ depth: Int) {
-            let n = 8
+            let n = 7
             var pts: [F3] = [], radii: [Float] = []
             var d = dir, q = p
-            let curl = F3(r.range(-0.08, 0.08), 0.06, r.range(-0.08, 0.08))
+            let lift = F3(0, 0.07, 0)
             for i in 0..<n {
-                let t = Float(i) / Float(n - 1)
                 pts.append(q)
-                // taper, then a little club at the very tip
-                radii.append(rad * (1 - 0.4 * t) * (i == n - 1 ? 0.75 : (i == n - 2 ? 1.08 : 1)))
-                d = normalizeSafe(d + curl + F3(0, 0.04, 0))
+                radii.append(rad * (1 - 0.18 * Float(i) / Float(n - 1)))
+                d = normalizeSafe(d + lift)
                 q += d * len / Float(n - 1)
             }
-            let tipGlow: Float = depth == 0 ? 0.9 : 0.15
-            if depth == 0 && r.chance(0.5) { REEF_SPOTS.append(PlantSpot(pos: q, kind: 0)) }
-            m.tube(pts, radii, color: { i in mix(color * 0.45, color * 1.05, t: pow(Float(i) / Float(n - 1), 0.8)) },
-                   glow: { i in i >= n - 2 ? tipGlow : 0 },
-                   flexBase: 0.08 * Float(3 - depth), flexTop: 0.08 * Float(4 - depth), seed: seed, sides: 9, bump: 0.22, bumpScale: 22)
+            let end = pts[n - 1]
+            if depth == 0 && r.chance(0.6) { REEF_SPOTS.append(PlantSpot(pos: end, kind: 0)) }
+            m.tube(pts, radii, color: { i in mix(color * 0.5, color, t: Float(i) / Float(n - 1)) },
+                   glow: { i in depth == 0 && i == n - 1 ? 0.7 : 0 },
+                   flexBase: 0.05 * Float(3 - depth), flexTop: 0.05 * Float(4 - depth), seed: seed, sides: 12, bump: 0.04, bumpScale: 10)
             if depth > 0 {
-                let forks = 2 + (r.chance(0.45) ? 1 : 0)
-                for _ in 0..<forks {
-                    let nd = normalizeSafe(d + F3(r.range(-0.8, 0.8), r.range(0.15, 0.5), r.range(-0.8, 0.8)))
-                    branch(pts[n - 2], nd, len * r.range(0.62, 0.82), radii[n - 2] * 0.85, depth - 1)
+                // two arms, splayed to either side of a random plane
+                let ax = normalizeSafe(simd_cross(d, F3(r.range(-1, 1), 0, r.range(-1, 1))))
+                let spread = r.range(0.55, 0.8)
+                for sgn: Float in [-1, 1] {
+                    let nd = normalizeSafe(d * cos(spread) + ax * sgn * sin(spread) + F3(0, 0.25, 0))
+                    branch(end, nd, len * r.range(0.72, 0.85), rad * 0.8, depth - 1)
                 }
             }
         }
-        for _ in 0..<(3 + r.int(2)) {
-            branch(base, normalizeSafe(F3(r.range(-0.45, 0.45), 1, r.range(-0.45, 0.45))), size * 0.42, size * 0.075, 3)
+        let trunks = 2 + r.int(2)
+        let turn = r.range(0, TWO_PI)
+        for i in 0..<trunks {
+            let a = turn + TWO_PI * Float(i) / Float(trunks)
+            let d = normalizeSafe(F3(cos(a) * 0.55, 1, sin(a) * 0.35))
+            branch(base, d, size * 0.42, size * 0.085, 2)
         }
     }
 
@@ -239,8 +243,8 @@ func buildReef(_ L: ReefLayout) -> Mesh {
         let base = floorPoint(px, z)
         let col = hex(CORAL_COLORS[r.int(CORAL_COLORS.count)])
         let k: Float = big ? 1.6 : 1.1
-        switch r.int(11) {
-        case 0, 1: staghorn(base, size: r.range(0.8, 1.2) * k, color: col, seed: r.float())
+        switch r.int(13) {
+        case 0, 1, 10, 11, 12: staghorn(base, size: r.range(0.9, 1.3) * k, color: col, seed: r.float())
         case 2: brain(base + F3(0, -0.06, 0), rad: r.range(0.28, 0.42) * k, color: col, seed: r.float() * 10)
         case 3: seaFan(base, size: r.range(0.9, 1.3) * k, color: col, seed: r.float())
         case 4: sponges(base, size: r.range(0.35, 0.5) * k, color: col, seed: r.float())
@@ -252,7 +256,7 @@ func buildReef(_ L: ReefLayout) -> Mesh {
         }
     }
     var x = L.xMin - 0.6
-    while x < L.xMax + 0.6 { plant(x + r.range(-0.3, 0.3), r.range(1.6, 2.8), big: true); x += r.range(1.1, 1.8) }
+    while x < L.xMax + 0.6 { plant(x + r.range(-0.3, 0.3), r.range(1.6, 2.8), big: true); x += r.range(1.5, 2.2) }
     x = L.xMin
     while x < L.xMax { plant(x + r.range(-0.3, 0.3), r.range(0.4, 1.2), big: false); x += r.range(1.6, 2.6) }
     return m

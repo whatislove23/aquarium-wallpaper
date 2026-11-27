@@ -120,14 +120,18 @@ fragment GOut fScene(SOut in [[stage_in]], constant Frame& F [[buffer(1)]], bool
     if (k == 1) c *= 0.55 + 0.6 * smoothstep(0.0, 0.6, in.flex + 0.15);
     float3 hv = normalize(L + view);
     float spec = pow(max(dot(n, hv), 0.0), 24.0);
-    if (in.kind > 1.5 && in.kind < 7.5 && in.kind != 6.0) c += float3(0.9, 0.95, 1.0) * spec * 0.35;
+    bool isFish = in.kind > 1.5 && in.kind < 7.5 && in.kind != 6.0;
+    if (isFish) c += float3(0.9, 0.95, 1.0) * spec * 0.12;
+    // how lit this surface is, apart from its colour: this picks the density of the letter
+    float shade = clamp(0.1 + 0.8 * diff + 0.12 * rim + (isFish ? 0.25 * spec : 0.0), 0.0, 0.999);
+    if (k == 1) shade *= 0.6 + 0.4 * smoothstep(0.0, 0.6, in.flex + 0.15);
 
     // caustics: bright wobbling nets of light on the sand and on the tops of things
     float up = max(n.y, 0.0);
     float2 q = in.wpos.xz * 2.2;
     float ca = sin(q.x * 2.1 + sin(q.y * 1.7 + t * 0.9) * 1.6) * sin(q.y * 2.4 - t * 0.7 + sin(q.x * 1.3 + t * 0.5));
     ca = pow(max(ca, 0.0), 2.0);
-    if (k == 6) c *= 0.75 + 1.1 * ca;
+    if (k == 6) c *= 0.85 + 0.35 * ca;
     else if (k == 0 || k == 1) c *= 1.0 + 0.5 * ca * up;
 
     // self-glow pulses slowly, each thing in its own time
@@ -143,7 +147,7 @@ fragment GOut fScene(SOut in [[stage_in]], constant Frame& F [[buffer(1)]], bool
 
     GOut o;
     o.color = float4(c + in.color * g * 0.35, g);
-    o.aux = float4(dist, in.kind, n.x, n.y);
+    o.aux = float4(dist, in.kind + shade * 0.98, n.x, n.y);
     if (k == 3 || k == 4 || k == 5 || k == 7) {
         float2 gb = float2(dfdx(in.b), dfdy(in.b));
         float l = length(gb);
@@ -175,14 +179,15 @@ kernel void kAscii(texture2d<float, access::read> col [[texture(0)]], texture2d<
     int2 c = int2(gid);
     float t = F.params.x;
 
-    float3 sum = 0; float gsum = 0; int covered = 0; float dmin = 1e4; float kind = -1;
+    float3 sum = 0; float gsum = 0; int covered = 0; float dmin = 1e4; float kind = -1; float shsum = 0;
     for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
         uint2 px = uint2(c * 2 + int2(i, j));
         float4 a = aux.read(px);
         if (a.x < 9000) {
             float4 s = col.read(px);
             sum += s.rgb; gsum += s.a; covered++;
-            if (a.x < dmin) { dmin = a.x; kind = a.y; }
+            shsum += a.y - floor(a.y);
+            if (a.x < dmin) { dmin = a.x; kind = floor(a.y); }
         }
     }
     uchar g = ' ';
@@ -194,12 +199,13 @@ kernel void kAscii(texture2d<float, access::read> col [[texture(0)]], texture2d<
         // brightness by the strongest channel, so saturated colours read as bright
         float lum = clamp(max(cc.r, max(cc.g, cc.b)) * 1.15 + glow * 0.3, 0.0, 1.0);
         int k = int(kind + 0.5);
+        float shade = shsum / covered;
         bool fishy = (k == 2 || k == 3 || k == 4 || k == 5 || k == 7);
         // a silhouette: only around fish bodies, where the water shows through next to them
         float dl = cellDepth(aux, c + int2(-1, 0), size), dr = cellDepth(aux, c + int2(1, 0), size);
         float du = cellDepth(aux, c + int2(0, -1), size), dd = cellDepth(aux, c + int2(0, 1), size);
         float far = dmin + 0.6;
-        bool edge = (k == 2) && (covered < 3 || dl > far || dr > far || du > far || dd > far);
+        bool edge = (k == 2) && (covered < 3 || ((dl > dmin + 5.0 || dr > dmin + 5.0 || du > dmin + 5.0 || dd > dmin + 5.0) && covered < 4));
         if (edge) {
             float gx = min(dr, 30.0) - min(dl, 30.0), gy = min(dd, 30.0) - min(du, 30.0);
             float ax = abs(gx), ay = abs(gy) * F.params.z;
@@ -217,19 +223,19 @@ kernel void kAscii(texture2d<float, access::read> col [[texture(0)]], texture2d<
             ink = cc * 1.05;
         } else if (fishy) {
             // dense letters for fish, the denser the brighter
-            float l = (k == 2) ? lum : lum * 0.75;
-            int i = clamp(int(pow(l, 0.8) * float(RAMP_N - 1)), 0, RAMP_N - 1);
+            float l = (k == 2) ? shade : shade * 0.75;
+            int i = clamp(int(pow(l, 0.85) * float(RAMP_N - 1)), 0, RAMP_N - 1);
             g = uchar(RAMP_DENSE[i]);
             ink = cc;
         } else if (k == 6) {
+            // a quiet floor: a light scatter of grey grains
             float h = fract(sin(dot(float2(c), float2(12.9898, 78.233))) * 43758.5453);
-            float l = lum * 1.5;
-            g = (h < l) ? ((l > 0.75 && h < l * 0.5) ? '~' : (h < l * 0.35 ? ',' : '.')) : ' ';
-            ink = cc * 1.2;
+            g = (h < 0.28 * lum + 0.06) ? ((h < 0.04) ? ',' : '.') : ' ';
+            ink = cc;
         } else if (k == 0) {
-            int i = clamp(int(lum * 8.0), 0, 6);
+            int i = clamp(int(shade * 7.5), 0, 6);
             g = RAMP_ROCK[i];
-            ink = cc * 0.85;
+            ink = cc * 0.55;
         } else if (covered < 4 || dl > far || dr > far || du > far || dd > far) {
             // thin branches and the rims of corals: a stroke along the branch, from its normal
             float2 n = float2(aux.read(uint2(c * 2)).z, aux.read(uint2(c * 2)).w);
@@ -239,7 +245,7 @@ kernel void kAscii(texture2d<float, access::read> col [[texture(0)]], texture2d<
             else g = (n.x * n.y > 0) ? '\\\\' : '/';
             ink = cc * 1.1;
         } else {
-            int i = clamp(int(lum * 10.0), 0, 9);
+            int i = clamp(int(shade * 10.0), 0, 9);
             g = RAMP_REEF[i];
             ink = cc;
         }

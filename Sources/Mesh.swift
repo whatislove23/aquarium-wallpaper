@@ -60,10 +60,26 @@ final class Mesh {
                 quad(rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k])
             }
         }
-        // a cap on the end
-        let tip = vertex(pts.last!, normalizeSafe(pts.last! - pts[pts.count - 2]), color(pts.count - 1),
-                         flex: flexTop, glow: glow(pts.count - 1), kind: .reef, b: 1, seed: seed)
-        for k in 0..<sides { tri(rings.last![k], rings.last![(k + 1) % sides], tip) }
+        // a rounded cap on the end: a half sphere, not a point
+        let last = pts.count - 1
+        let dir = normalizeSafe(pts[last] - pts[last - 1])
+        let side = normalizeSafe(simd_cross(dir, abs(dir.y) > 0.9 ? F3(1, 0, 0) : F3(0, 1, 0)))
+        let up = simd_cross(side, dir)
+        var prev = rings.last!
+        for j in 1...3 {
+            let ang = Float(j) / 4 * PI / 2
+            var ring: [UInt32] = []
+            for k in 0..<sides {
+                let a = TWO_PI * Float(k) / Float(sides)
+                let n0 = side * cos(a) + up * sin(a)
+                let n = normalizeSafe(n0 * cos(ang) + dir * sin(ang))
+                ring.append(vertex(pts[last] + n * radius[last], n, color(last), flex: flexTop, glow: glow(last), kind: .reef, b: 1, seed: seed))
+            }
+            for k in 0..<sides { let k2 = (k + 1) % sides; quad(prev[k], prev[k2], ring[k2], ring[k]) }
+            prev = ring
+        }
+        let tip = vertex(pts[last] + dir * radius[last], dir, color(last), flex: flexTop, glow: glow(last), kind: .reef, b: 1, seed: seed)
+        for k in 0..<sides { tri(prev[k], prev[(k + 1) % sides], tip) }
     }
 
     // a solid of revolution around a vertical axis: profile gives (radius, height) for t in 0...1

@@ -131,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applyLayout() {
         let p = places()
-        world.fishScale = Float(Settings.double("fish.size", 1.1))
+        world.fishScale = Float(Settings.double("fish.size", 1.3))
         aq.configure(p, pan: Float(Settings.double("scene.pan", 0)), size: Float(Settings.double("scene.size", 1)))
         for w in windows { if let np = p.first(where: { $0.id == w.place.id }) { w.place = np } }
         applyFishScale()
@@ -214,7 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         applyFishScale()
     }
     func applyFishScale() {
-        let s = Float(Settings.double("fish.size", 1.1))
+        let s = Float(Settings.double("fish.size", 1.3))
         world.clown.scale = s
         world.guests.forEach { $0.scale = s }
     }

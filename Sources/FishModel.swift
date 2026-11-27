@@ -132,7 +132,7 @@ func mix(_ a: F3, _ b: F3, t: Float) -> F3 { a + (b - a) * t }
 // Build a species' mesh once; the swimming happens in the vertex shader.
 func buildFish(_ sp: Species) -> Mesh {
     let m = Mesh()
-    let rings = 44, around = 22
+    let rings = 64, around = 32
     @inline(__always) func x(_ s: Float) -> Float { 0.5 - s }
 
     // body: elliptic sections along the spine
