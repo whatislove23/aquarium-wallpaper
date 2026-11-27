@@ -87,4 +87,8 @@ func rotationZ(_ a: Float) -> M4 {
     let c = cos(a), s = sin(a)
     return M4(columns: (F4(c, s, 0, 0), F4(-s, c, 0, 0), F4(0, 0, 1, 0), F4(0, 0, 0, 1)))
 }
+func rotationX(_ a: Float) -> M4 {
+    let c = cos(a), s = sin(a)
+    return M4(columns: (F4(1, 0, 0, 0), F4(0, c, s, 0), F4(0, -s, c, 0), F4(0, 0, 0, 1)))
+}
 func scaling(_ s: Float) -> M4 { M4(diagonal: F4(s, s, s, 1)) }

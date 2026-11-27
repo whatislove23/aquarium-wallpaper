@@ -45,9 +45,11 @@ vertex SOut vScene(uint vid [[vertex_id]], const device float* V [[buffer(0)]],
     // fish: a wave runs from head to tail, bigger towards the tail; turning bends the whole body
     if (k == 2 || k == 3 || k == 7) {
         float s = flex;
-        float A = I.swim.y * (0.015 + 0.12 * s * s);
-        float bend = I.swim.z * (s - 0.3) * abs(s - 0.3);
-        p.z += A * sin(5.5 * s - I.swim.x) + bend;
+        // the swimming wave: about one wavelength along the body, small at the head, wide at the tail
+        float A = I.swim.y * (0.012 + 0.17 * s * s);
+        // a turn: both ends towards the inside of the turn
+        float bend = I.swim.z * (s - 0.42) * (s - 0.42) * 1.6;
+        p.z += A * sin(6.0 * s - I.swim.x) + bend;
         if (k == 3) p.z += 0.025 * b * sin(I.swim.x * 0.8 + s * 9.0);
         if (k == 7) p.z += 0.02 * b * b * sin(I.swim.x * 1.2 + p.y * 12.0);
     }
@@ -55,9 +57,10 @@ vertex SOut vScene(uint vid [[vertex_id]], const device float* V [[buffer(0)]],
     if (k == 4 || k == 5) {
         float side = (k == 4) ? -1.0 : 1.0;
         float beat = sin(I.swim.w + (side > 0 ? 0.0 : 1.9));
-        p.z += side * b * 0.09 * (0.7 + 0.6 * beat);
-        p.x += b * 0.03 * beat;
-        p.z += I.swim.y * 0.015 * sin(5.5 * 0.3 - I.swim.x);
+        float reach = I.extra.y;                  // wide strokes when slow, tucked in when fast
+        p.z += side * b * 0.1 * (0.4 + 0.6 * reach * (0.6 + 0.6 * beat));
+        p.x += b * 0.05 * reach * beat;
+        p.z += I.swim.y * (0.012 + 0.17 * 0.09) * sin(6.0 * 0.3 - I.swim.x) + I.swim.z * 0.0225 * 1.6;
     }
     float4 w = I.model * float4(p, 1);
     float3 wn = normalize((I.model * float4(n, 0)).xyz);

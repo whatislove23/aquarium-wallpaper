@@ -6,7 +6,7 @@ final class Fish {
     let sp: Species
     var pos: F3
     var vel: F3
-    var yaw: Float = 0, pitch: Float = 0, yawRate: Float = 0
+    var yaw: Float = 0, pitch: Float = 0, yawRate: Float = 0, roll: Float = 0, bend: Float = 0, pect: Float = 1
     var phase: Float = 0, amp: Float = 0.5, flap: Float = 0
     var target: F3
     var timer: Float = 0
@@ -51,7 +51,10 @@ final class Fish {
         if pos.z > 3.2 { vel.z -= 2 * dt }
         let sp = simd_length(vel)
         if sp > maxSpeed * (flee > 0 ? 1.8 : 1.4) { vel *= maxSpeed * (flee > 0 ? 1.8 : 1.4) / sp }
-        pos += vel * dt
+        // every sweep of the tail is a small push; between them the fish coasts
+        let effortNow = clampf(simd_length(vel) / maxSpeed, 0, 1.8)
+        let surge = 1 + 0.22 * effortNow * sin(2 * phase - 0.6)
+        pos += vel * dt * surge
         // heading follows the velocity, smoothly; pitch only a little
         let horiz = simd_length(F2(vel.x, vel.z))
         if horiz > 0.02 {
@@ -62,19 +65,25 @@ final class Fish {
             yawRate += (turn / max(dt, 1e-4) - yawRate) * 0.2
         }
         pitch += (clampf(atan2(vel.y, max(horiz, 0.05)), -0.5, 0.5) * 0.7 - pitch) * min(1, 3 * dt)
-        // the tail beats faster the harder it swims
+        // a turn curls the whole body into a C and tips it into the turn
+        bend += (clampf(-yawRate * 0.45, -0.75, 0.75) - bend) * min(1, 6 * dt)
+        roll += (clampf(-yawRate * 0.18, -0.45, 0.45) - roll) * min(1, 4 * dt)
+        // the tail beats faster and wider the harder it swims; slow, the fish rows with its pectorals
         let effort = clampf(simd_length(vel) / maxSpeed, 0, 1.8)
-        phase += dt * TWO_PI * (1.1 + 2.4 * effort)
-        flap += dt * TWO_PI * (1.4 + 0.8 * effort)
-        amp += ((0.35 + 0.9 * effort) - amp) * min(1, 2 * dt)
+        phase += dt * TWO_PI * (0.9 + 2.6 * effort)
+        flap += dt * TWO_PI * (2.6 - 0.9 * min(effort, 1))
+        amp += ((0.3 + 1.1 * effort) - amp) * min(1, 2.5 * dt)
+        pect += ((1.4 - 0.9 * min(effort, 1)) - pect) * min(1, 2 * dt)
     }
 
     func instance() -> [Float] {
-        let m = translation(pos) * rotationY(yaw) * rotationZ(pitch) * scaling(size)
+        // the head swings a little against every stroke of the tail
+        let recoil = 0.07 * amp * sin(phase + 0.4)
+        let m = translation(pos) * rotationY(yaw + recoil) * rotationZ(pitch) * rotationX(roll) * scaling(size)
         var b: [Float] = []
         for c in [m.columns.0, m.columns.1, m.columns.2, m.columns.3] { b += [c.x, c.y, c.z, c.w] }
-        b += [phase, amp, clampf(-yawRate * 0.05, -0.25, 0.25), flap]
-        b += [0, 0, 0, 0]
+        b += [phase, amp, bend, flap]
+        b += [0, pect, 0, 0]
         return b
     }
 }
