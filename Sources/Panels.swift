@@ -131,6 +131,49 @@ final class FishPanel: NSObject {
         window.makeKeyAndOrderFront(nil)
     }
 
+    // the other residents, switched on and off like the fish (they do not count towards the six)
+    static let residents: [(String, String)] = [("school", "Зграйка неонів"), ("crab", "Краб"),
+                                                ("ray", "Скат (гість)"), ("turtle", "Черепаха (гість)"), ("jelly", "Медуза (гість)")]
+
+    // render some creatures alone through the same letter renderer
+    func render(_ key: String, _ draws: [(String, [Float])], eye: F3, target: F3, fov: Float = 0.42) -> NSImage {
+        if let p = portraits[key] { return p }
+        let cols = 24, rows = 8
+        let r = ScreenRenderer(cols: cols, rows: rows, px: 2)
+        let aspect = Float(cols * CELL_W) / Float(rows * CELL_H)
+        let view = lookAt(eye: eye, target: target, up: F3(0, 1, 0))
+        r.viewProj = M4(diagonal: F4(-1, 1, 1, 1)) * perspective(fovY: fov, aspect: aspect, near: 0.1, far: 10) * view
+        var f = FrameData()
+        f.reef = false
+        f.eye = eye
+        f.draws = draws
+        let img = r.snapshot(f, widthPt: cols * CELL_W, heightPt: rows * CELL_H).map { NSImage(cgImage: $0, size: NSSize(width: cols * CELL_W * 3 / 4, height: rows * CELL_H * 3 / 4)) } ?? NSImage()
+        portraits[key] = img
+        return img
+    }
+
+    func residentPortrait(_ id: String) -> NSImage {
+        switch id {
+        case "school":
+            guard let neon = SPECIES.first(where: { $0.id == "neon" }) else { return NSImage() }
+            let spots: [F3] = [F3(-0.5, 0.12, 0), F3(-0.2, -0.1, 0.1), F3(0.1, 0.15, -0.05), F3(0.35, -0.05, 0.05), F3(0.6, 0.12, 0), F3(-0.05, 0.0, 0.2)]
+            let draws = spots.enumerated().map { (i, p) -> (String, [Float]) in
+                let f = Fish(neon, at: p * 1.6, seed: UInt64(i)); f.scale = 1.1; f.phase = Float(i); f.amp = 0.5
+                return ("neon", f.instance())
+            }
+            return render(id, draws, eye: F3(0, 0.05, -3.4), target: F3(0, 0.02, 0))
+        case "crab":
+            let c = Critter("crab", at: F3(0, -0.15, 0), seed: 1); c.scale = 1.0; c.yaw = PI / 2; c.amp = 1; c.phase = 1
+            return render(id, [("crab", c.instance())], eye: F3(0, 0.7, -2.4), target: F3(0, 0.0, 0))
+        case "jelly":
+            let c = Critter("jelly", at: F3(0, 0.3, 0), seed: 1); c.scale = 0.7; c.phase = 1; c.amp = 1
+            return render(id, [("jelly", c.instance())], eye: F3(0, 0.0, -3.0), target: F3(0, 0.0, 0))
+        default:
+            let c = Critter(id, at: .zero, seed: 1); c.scale = 0.85; c.phase = 1; c.amp = 1; c.flap = 1; c.reach = 1.6
+            return render(id, [(id, c.instance())], eye: F3(-0.1, 1.1, -2.6), target: F3(-0.05, 0, 0))
+        }
+    }
+
     // a live-rendered portrait: the species alone, side on, through the same letter renderer
     func portrait(_ sp: Species) -> NSImage {
         if let p = portraits[sp.id] { return p }
@@ -156,14 +199,25 @@ final class FishPanel: NSObject {
     func card(_ i: Int) -> NSView {
         let sp = SPECIES[i]
         let inTank = Settings.tank.contains(sp.id)
-        let img = NSImageView(image: portrait(sp))
-        let name = NSTextField(labelWithString: sp.name)
+        return cardView(image: portrait(sp), name: sp.name, on: inTank, enabled: inTank || Settings.tank.count < FishPanel.maxGuests,
+                        tag: i, action: #selector(toggle(_:)))
+    }
+
+    func residentCard(_ i: Int) -> NSView {
+        let (id, name) = FishPanel.residents[i]
+        return cardView(image: residentPortrait(id), name: name, on: Settings.extras.contains(id), enabled: true,
+                        tag: i, action: #selector(toggleResident(_:)))
+    }
+
+    func cardView(image: NSImage, name title: String, on inTank: Bool, enabled: Bool, tag i: Int, action: Selector) -> NSView {
+        let img = NSImageView(image: image)
+        let name = NSTextField(labelWithString: title)
         name.font = .boldSystemFont(ofSize: 12)
         name.textColor = .white
-        let b = NSButton(title: inTank ? "Прибрати" : "Додати", target: self, action: #selector(toggle(_:)))
+        let b = NSButton(title: inTank ? "Прибрати" : "Додати", target: self, action: action)
         b.tag = i
         b.bezelStyle = .rounded
-        if !inTank && Settings.tank.count >= FishPanel.maxGuests { b.isEnabled = false }
+        b.isEnabled = enabled
         let v = NSStackView(views: [img, name, b])
         v.orientation = .vertical
         v.alignment = .centerX
@@ -193,6 +247,18 @@ final class FishPanel: NSObject {
             row.alignment = .top
             stack.addArrangedSubview(row)
         }
+        let more = NSTextField(labelWithString: "Інші мешканці")
+        more.font = .boldSystemFont(ofSize: 13)
+        stack.addArrangedSubview(more)
+        let note = NSTextField(labelWithString: "Гості не живуть тут постійно: раз на кілька хвилин хтось із увімкнених пропливає вгорі.")
+        note.textColor = .secondaryLabelColor
+        stack.addArrangedSubview(note)
+        for start in stride(from: 0, to: FishPanel.residents.count, by: 3) {
+            let row = NSStackView(views: (start..<min(start + 3, FishPanel.residents.count)).map(residentCard))
+            row.spacing = 12
+            row.alignment = .top
+            stack.addArrangedSubview(row)
+        }
         window.contentView = stack
         window.setContentSize(stack.fittingSize)
     }
@@ -202,6 +268,15 @@ final class FishPanel: NSObject {
         var t = Settings.tank
         if let k = t.firstIndex(of: id) { t.remove(at: k) } else if t.count < FishPanel.maxGuests { t.append(id) }
         Settings.tank = t
+        app.syncGuests()
+        rebuild()
+    }
+
+    @objc func toggleResident(_ b: NSButton) {
+        let id = FishPanel.residents[b.tag].0
+        var e = Settings.extras
+        if let k = e.firstIndex(of: id) { e.remove(at: k) } else { e.append(id) }
+        Settings.extras = e
         app.syncGuests()
         rebuild()
     }

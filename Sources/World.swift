@@ -174,25 +174,41 @@ final class World {
         motes.removeAll { $0.bubble }
         for v in vents { for _ in 0..<6 { motes.append(Mote(p: v + F3(0, rng.range(0, top - v.y), 0), base: v, lit: 0, bubble: true, speed: rng.range(0.25, 0.5))) } }
         clown.pos = home + F3(0.3, 0.7, -0.4)
-        if school.isEmpty, let neon = SPECIES.first(where: { $0.id == "neon" }) {
-            for i in 0..<12 {
-                let f = Fish(neon, at: F3(xMin + 1.5 + rng.range(-0.4, 0.4), floorAt(xMin + 1.5) + 1.0 + rng.range(-0.3, 0.3), 1.2 + rng.range(-0.3, 0.3)), seed: UInt64(100 + i))
-                f.scale = 0.42
-                school.append(f)
+        setExtras(extras)
+    }
+
+    // the other residents, by id: "school", "crab", and the visitors "ray", "turtle", "jelly"
+    var extras: Set<String> = []
+    func setExtras(_ ids: Set<String>) {
+        let newly = ids.subtracting(extras)
+        extras = ids
+        if ids.contains("school") {
+            if school.isEmpty, let neon = SPECIES.first(where: { $0.id == "neon" }) {
+                let x0 = xMin + 1.2
+                for i in 0..<12 {
+                    let f = Fish(neon, at: F3(x0 + rng.range(-0.4, 0.4), floorAt(x0) + 1.0 + rng.range(-0.3, 0.3), 1.2 + rng.range(-0.3, 0.3)), seed: UInt64(100 + i))
+                    f.scale = 0.42
+                    school.append(f)
+                }
+                schoolGoal = F3(x0 + 1, floorAt(x0 + 1) + 1.0, 1.2)
             }
-            schoolGoal = F3(xMin + 2, floorAt(xMin + 2) + 1.0, 1.2)
-        }
-        if crab == nil {
-            let x = home.x + 1.8
-            crab = Critter("crab", at: F3(x, floorAt(x), 0.6), seed: 3)
-            crab!.scale = 0.75
-        }
+        } else { school.removeAll() }
+        if ids.contains("crab") {
+            if crab == nil {
+                let x = home.x + 1.8
+                crab = Critter("crab", at: F3(x, floorAt(x), 0.6), seed: 3)
+                crab!.scale = 0.75
+            }
+        } else { crab = nil }
+        if let v = visitor, !ids.contains(v.id) { visitor = nil }
+        // a visitor just switched on comes by soon, so you can see it
+        if let v = newly.first(where: { ["ray", "turtle", "jelly"].contains($0) }), visitor == nil { spawnVisitor(v) }
     }
 
     // a visitor now: a ray, a turtle or a jellyfish crossing the far water
     func spawnVisitor(_ kind: String? = nil) {
-        let kinds = ["ray", "turtle", "jelly"]
-        let id = kind ?? kinds[rng.int(kinds.count)]
+        let kinds = ["ray", "turtle", "jelly"].filter { extras.contains($0) }
+        guard let id = kind ?? (kinds.isEmpty ? nil : kinds[rng.int(kinds.count)]) else { return }
         let fromLeft = rng.chance(0.5)
         let z = rng.range(1.6, 2.6)
         let y = id == "jelly" ? top - rng.range(1.0, 1.3) : top - rng.range(0.35, 0.8)

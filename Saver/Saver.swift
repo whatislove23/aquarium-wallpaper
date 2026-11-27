@@ -34,7 +34,9 @@ final class AquariumSaverView: ScreenSaverView, MTKViewDelegate {
         a.configure([p], pan: 0, size: 1)
         a.world.clown.scale = 1.3
         // the fish chosen in the wallpaper app, if the saver can read its settings
-        let tank = UserDefaults(suiteName: "io.github.aquarium-wallpaper")?.stringArray(forKey: "tank") ?? []
+        let prefs = UserDefaults(suiteName: "io.github.aquarium-wallpaper")
+        let tank = prefs?.stringArray(forKey: "tank") ?? []
+        a.world.setExtras(Set(prefs?.stringArray(forKey: "extras") ?? []))
         for (i, id) in tank.enumerated() {
             guard let sp = SPECIES.first(where: { $0.id == id }) else { continue }
             let f = Fish(sp, at: a.world.home + F3(Float(i % 3) - 1, 0.8, -0.3), seed: UInt64(i + 7))

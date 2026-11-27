@@ -14,6 +14,10 @@ enum Settings {
         get { d.stringArray(forKey: "tank") ?? [] }
         set { d.set(newValue, forKey: "tank") }
     }
+    static var extras: [String] {
+        get { d.stringArray(forKey: "extras") ?? [] }
+        set { d.set(newValue, forKey: "extras") }
+    }
 }
 
 // MARK: - one window per screen, just above the desktop picture and below the icons
@@ -211,6 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let x = fromLeft ? world.xMin - 0.3 : world.xMax + 0.3
             world.guests.append(Fish(sp, at: F3(x, world.floorAt(x) + 0.9, 1.0), seed: UInt64(i + 11) &* 7919 &+ UInt64(Date().timeIntervalSince1970)))
         }
+        world.setExtras(Set(Settings.extras))
         applyFishScale()
     }
     func applyFishScale() {

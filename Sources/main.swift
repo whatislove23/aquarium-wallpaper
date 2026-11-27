@@ -29,6 +29,14 @@ if let i = args.firstIndex(of: "--portraits") {
         f.draws = [(sp.id, fish.instance())]
         if let img = r.snapshot(f, widthPt: cols * CELL_W, heightPt: rows * CELL_H) { savePNG(img, "\(prefix)-\(sp.id).png") }
     }
+    _ = Aquarium()
+    let panel = FishPanel(app: AppDelegate())
+    for (id, _) in FishPanel.residents {
+        let img = panel.residentPortrait(id)
+        if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: "\(prefix)-\(id).png"))
+        }
+    }
     exit(0)
 }
 if let i = args.firstIndex(of: "--snapshot") {
@@ -42,6 +50,7 @@ if let i = args.firstIndex(of: "--snapshot") {
         aq.world.guests.append(Fish(sp, at: aq.world.home + F3(Float(k) - 1, 0.6, -0.5), seed: UInt64(k + 5)))
     }
     aq.world.clown.scale = 1.3
+    aq.world.setExtras(["school", "crab"])
     if let v = ProcessInfo.processInfo.environment["VISITOR"] { aq.world.spawnVisitor(v); aq.world.visitor!.pos.x = aq.world.home.x - 1.8 }
     aq.world.guests.forEach { $0.scale = 1.3 }
     for _ in 0..<Int(seconds * 60) { aq.world.step(dt: 1.0 / 60) }
