@@ -49,7 +49,7 @@ final class AlignPanel: NSObject, NSWindowDelegate {
             stack.addArrangedSubview(row("Горизонталь", "align.\(id).dx", -800, 800, 0, "%.0f pt"))
             stack.addArrangedSubview(row("Вертикаль", "align.\(id).dy", -800, 800, 0, "%.0f pt"))
             stack.addArrangedSubview(row("Масштаб", "align.\(id).zoom", 0.5, 2, 1, "%.2f×"))
-            stack.addArrangedSubview(row("Дно", "align.\(id).floor", 0, 0.9, 0, "%.2f"))
+            stack.addArrangedSubview(row("Дно", "align.\(id).floor", -0.9, 0.9, 0, "%.2f"))
         }
         stack.addArrangedSubview(header("Сцена"))
         stack.addArrangedSubview(row("Положення", "scene.pan", -3, 3, 0, "%.2f"))
