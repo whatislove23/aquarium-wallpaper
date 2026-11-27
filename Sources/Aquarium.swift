@@ -54,6 +54,7 @@ final class Aquarium {
             L.floorAt = { [unowned self] in self.floorAt($0) }
             L.home = F3(home.x, floorAt(home.x), home.z)
             GPU.shared.reef = GPU.shared.upload(buildReef(L))
+            world.spots = REEF_SPOTS
         }
     }
 }

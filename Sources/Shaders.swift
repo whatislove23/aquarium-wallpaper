@@ -9,8 +9,9 @@ struct Frame {
     float4 cam;        // xyz: eye
     float4 params;     // time, water depth fog, glyph aspect, 0
     float4 grid;       // cols, rows, particle count, 0
-    float4 fish[8];    // xyz, speed — the reef bends and glows where they pass
-    float4 counts;     // fish count
+    float4 dpos[24];   // stirrings of the water: xyz, strength
+    float4 dvel[24];   // their direction of flow, and how long ago (s)
+    float4 counts;     // how many
     float4 place;      // this screen on the canvas: origin x, y, zoom, guides on
     float4 place2;     // grid offset inside the screen
 };
@@ -71,17 +72,24 @@ vertex SOut vScene(uint vid [[vertex_id]], const device float* V [[buffer(0)]],
         float3 off = float3(sin(t * 0.6 + w.x * 0.8 + seed * 6.28) * 0.06,
                             0.0,
                             sin(t * 0.45 + w.z * 1.1 + seed * 3.1) * 0.035) * f;
-        int nf = int(F.counts.x);
-        float near = 0.0;
-        for (int i = 0; i < nf; i++) {
-            float3 d = w.xyz - F.fish[i].xyz;
+        // every stirring of the water (a fish going by, a nibble, the cursor) drags the plant along its flow
+        // and pushes it aside; afterwards the plant springs back and wobbles until it settles
+        int nd = int(F.counts.x);
+        float touch = 0.0;
+        for (int i = 0; i < nd; i++) {
+            float3 d = w.xyz - F.dpos[i].xyz;
             float r2 = dot(d, d);
-            float push = exp(-r2 / 0.15) * (0.35 + F.fish[i].w);
-            off += normalize(d + float3(0, 0.001, 0)) * f * 0.22 * push;
-            near += exp(-r2 / 0.4);
+            float reach = exp(-r2 / 0.18);
+            if (reach < 0.01) continue;
+            float age = F.dvel[i].w;
+            float spring = exp(-age * 1.6) * cos(age * 7.0 + seed * 2.0);
+            float3 flow = F.dvel[i].xyz;
+            float3 aside = normalize(float3(d.x, 0.15, d.z) + float3(0.0001, 0, 0));
+            off += (flow * 0.35 + aside * 0.12) * reach * F.dpos[i].w * spring * f;
+            touch += reach * F.dpos[i].w * exp(-age * 1.2);
         }
         w.xyz += off;
-        glow += f * 0.45 * min(near, 1.2);
+        glow += f * 0.8 * min(touch, 1.5);
     }
 
     SOut o;

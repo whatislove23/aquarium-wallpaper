@@ -13,6 +13,10 @@ final class Fish {
     var flee: Float = 0, pause: Float = 0
     var rng: Rand
     var scale: Float = 1
+    var nibble: PlantSpot?, nibbleLeft: Float = 0, peckTimer: Float = 0
+    var nestle: Float = 0
+    var trail: [(F3, F3, Float)] = [], trailTimer: Float = 0
+    var puffCooldown: Float = 0
 
     init(_ sp: Species, at p: F3, seed: UInt64) {
         self.sp = sp
@@ -108,6 +112,23 @@ final class World {
     var mouseSpeed: Float = 0
     var fishScale: Float = 1.1
     var rng = Rand(99)
+    var spots: [PlantSpot] = []
+    var events: [(F3, F3, Float, Float)] = []      // a nibble or a rub: where, which way, how hard, when
+    var puffs: [(F3, Float)] = []                  // bubbles shaken out of plants: where, how long left
+    var lastMouse: F3?, mouseFlow = F3(0, 0, 0)
+
+    func stir(_ p: F3, _ flow: F3, _ strength: Float) {
+        events.append((p, flow, strength, t))
+        if events.count > 10 { events.removeFirst() }
+    }
+    func nearestSpot(_ p: F3, kinds: Set<Int>, within: Float) -> PlantSpot? {
+        var best: PlantSpot?, bd = within
+        for s in spots where kinds.contains(s.kind) {
+            let d = simd_length(s.pos - p)
+            if d < bd { bd = d; best = s }
+        }
+        return best
+    }
 
     init() {
         clown = Fish(CLOWN, at: F3(0, -0.2, 1.0), seed: 1)
@@ -168,8 +189,28 @@ final class World {
             let d = simd_length(m - c.pos)
             c.arrive(m, speed: c.maxSpeed * clampf(0.4 + d * 0.6, 0.4, 1.5), slowWithin: 0.5, dt: dt, force: 2.2)
         } else {
+            if c.nestle > 0 {
+                // in among its tentacles: drift about slowly and rub against them
+                c.nestle -= dt
+                c.peckTimer -= dt
+                if c.peckTimer <= 0 {
+                    c.peckTimer = c.rng.range(0.4, 0.9)
+                    if let h = spots.first(where: { $0.kind == 3 }) {
+                        c.target = h.pos + F3(c.rng.range(-0.35, 0.35), c.rng.range(-0.12, 0.08), c.rng.range(-0.25, 0.15))
+                    }
+                    stir(c.pos, normalizeSafe(c.vel) * 0.6, 0.9)
+                }
+                c.arrive(c.target, speed: c.maxSpeed * 0.35, slowWithin: 0.3, dt: dt, force: 1.2)
+                c.integrate(self, dt: dt)
+                stepRest(dt: dt, all: all)
+                return
+            }
             if simd_length(c.target - c.pos) < 0.25 || c.timer > 9 {
                 c.timer = 0
+                if c.rng.chance(0.3), spots.contains(where: { $0.kind == 3 }) {
+                    c.nestle = c.rng.range(4, 8)
+                    c.peckTimer = 0
+                }
                 // mostly near home, sometimes a longer trip
                 if c.rng.chance(0.7) {
                     let a = c.rng.range(0, TWO_PI)
@@ -182,22 +223,53 @@ final class World {
             c.arrive(c.target, speed: c.maxSpeed * c.sp.cruise, slowWithin: 0.6, dt: dt, force: 1.0)
         }
         c.integrate(self, dt: dt)
+        stepRest(dt: dt, all: all)
+    }
 
+    func stepRest(dt: Float, all: [Fish]) {
         // guests: wander, keep clear of the home, bolt from a quick cursor, race for food
         for g in guests {
             g.timer += dt
             g.flee = max(g.flee - dt, 0)
             if let f = food, simd_length(f - g.pos) < 3 {
+                g.nibble = nil
                 g.arrive(f, speed: g.maxSpeed * 1.6, slowWithin: 0.15, dt: dt, force: 3)
+            } else if let n = g.nibble, g.flee <= 0, !(mouse.map { mouseSpeed > 2.5 && simd_length($0 - g.pos) < 0.9 } ?? false) {
+                // swim up to a coral tip or a tuft of grass and peck at it
+                let front = n.pos + F3(0, 0.02, -0.12 * g.size)
+                if simd_length(front - g.pos) > 0.2 && g.nibbleLeft > 3.5 {
+                    g.arrive(front, speed: g.maxSpeed * g.sp.cruise, slowWithin: 0.4, dt: dt, force: 1.2)
+                } else {
+                    g.nibbleLeft -= dt
+                    g.peckTimer -= dt
+                    if g.peckTimer <= 0 {
+                        g.peckTimer = g.rng.range(0.45, 0.9)
+                        g.vel += normalizeSafe(n.pos - g.pos) * 0.5
+                        stir(n.pos, normalizeSafe(n.pos - g.pos) * 0.7, 1.0)
+                    }
+                    g.arrive(front, speed: g.maxSpeed * 0.3, slowWithin: 0.3, dt: dt, force: 1.0)
+                    if g.nibbleLeft <= 0 { g.nibble = nil; g.timer = 99 }
+                }
+                if g.nibbleLeft < -1 { g.nibble = nil }
             } else if g.flee > 0 {
                 g.arrive(g.target, speed: g.maxSpeed * 1.8, slowWithin: 0.2, dt: dt, force: 4)
             } else {
                 if let m = mouse, mouseSpeed > 2.5, simd_length(m - g.pos) < 0.9 {
-                    let away = normalizeSafe(g.pos - m)
-                    g.target = g.pos + away * 1.6
-                    g.flee = 1.1
+                    // a fright: dive into the nearest grass if there is any, otherwise just away
+                    g.nibble = nil
+                    if let hide = nearestSpot(g.pos, kinds: [1, 2], within: 2.5), simd_length(hide.pos - m) > 0.5 {
+                        g.target = hide.pos + F3(0, -0.05, 0.05)
+                    } else {
+                        g.target = g.pos + normalizeSafe(g.pos - m) * 1.6
+                    }
+                    g.flee = 1.4
                 } else if simd_length(g.target - g.pos) < 0.3 || g.timer > 14 {
                     g.timer = 0
+                    if g.rng.chance(0.4), let n = spots.filter({ $0.kind != 3 && $0.pos.x > xMin && $0.pos.x < xMax && $0.pos.z < 3 && simd_length($0.pos - home) > 1.3 }).randomElement() {
+                        g.nibble = n
+                        g.nibbleLeft = g.rng.range(6, 9)
+                        g.peckTimer = 0
+                    }
                     for _ in 0..<10 {
                         let x = g.rng.range(xMin + 0.5, xMax - 0.5)
                         let p = F3(x, floorAt(x) + g.rng.range(0.35, 1.6), g.rng.range(-0.4, 3))
@@ -216,6 +288,30 @@ final class World {
             }
             g.integrate(self, dt: dt)
         }
+
+        // every fish leaves a trail in the water; dashing through plants shakes bubbles out of them
+        for f in all {
+            f.trailTimer -= dt
+            if f.trailTimer <= 0 {
+                f.trailTimer = 0.18
+                f.trail.append((f.pos, f.vel, t))
+                if f.trail.count > 3 { f.trail.removeFirst() }
+            }
+            f.puffCooldown -= dt
+            if simd_length(f.vel) > 0.55, f.puffCooldown <= 0, nearestSpot(f.pos, kinds: [0, 1, 2, 3], within: 0.45) != nil {
+                f.puffCooldown = 0.8
+                for _ in 0..<3 { puffs.append((f.pos + F3(rng.range(-0.08, 0.08), rng.range(0, 0.1), rng.range(-0.05, 0.05)), rng.range(1.0, 1.8))) }
+            }
+        }
+        puffs = puffs.compactMap { p in
+            let left = p.1 - dt
+            return left > 0 ? (p.0 + F3(0.03 * sin(t * 4 + p.0.x * 9), 0.35, 0) * dt, left) : nil
+        }
+        events.removeAll { t - $0.3 > 4 }
+        if let m = mouse {
+            if let lm = lastMouse { mouseFlow = mouseFlow * 0.8 + (m - lm) / max(dt, 1e-3) * 0.2 }
+            lastMouse = m
+        } else { lastMouse = nil; mouseFlow = .zero }
 
         // plankton drifts and flashes where a fish rushes past; bubbles rise and wobble
         for i in 0..<motes.count {
@@ -241,9 +337,26 @@ final class World {
         var f = FrameData()
         f.time = t
         let all = [clown] + guests
-        f.fish = all.map { F4($0.pos.x, $0.pos.y, $0.pos.z, simd_length($0.vel)) }
+        // stirrings of the water for the plants: each fish now and a moment ago, nibbles and rubs, the cursor
+        for fish in all {
+            let sp = simd_length(fish.vel)
+            f.stir.append((F4(fish.pos.x, fish.pos.y, fish.pos.z, 0.5 + sp), F4(fish.vel.x, fish.vel.y, fish.vel.z, 0)))
+        }
+        for e in events.reversed() where f.stir.count < 18 {
+            f.stir.append((F4(e.0.x, e.0.y, e.0.z, e.2), F4(e.1.x, e.1.y, e.1.z, t - e.3)))
+        }
+        if let m = mouse, simd_length(mouseFlow) > 0.3 {
+            let fl = mouseFlow * 0.15
+            f.stir.append((F4(m.x, m.y, m.z, min(simd_length(mouseFlow) * 0.3, 1.2)), F4(fl.x, fl.y, fl.z, 0)))
+        }
+        for fish in all {
+            for (p, v, when) in fish.trail.reversed() where f.stir.count < 24 {
+                f.stir.append((F4(p.x, p.y, p.z, 0.3 + simd_length(v) * 0.8), F4(v.x, v.y, v.z, t - when)))
+            }
+        }
         f.draws = all.map { ($0.sp.id, $0.instance()) }
         f.motes = motes.map { F4($0.p.x, $0.p.y, $0.p.z, $0.bubble ? -0.5 : 0.08 + 0.92 * $0.lit) }
+        for p in puffs { f.motes.append(F4(p.0.x, p.0.y, p.0.z, -0.8)) }
         if let food { f.motes.append(F4(food.x, food.y, food.z, 2.5)) }
         if let b = biteAt, t - biteTime < 0.6 {
             for k in 0..<5 {

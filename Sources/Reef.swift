@@ -9,11 +9,16 @@ struct ReefLayout {
     var seed: UInt64 = 7
 }
 
+// places fish can visit: coral tips to nibble, grass to hide in, the home to nestle into
+struct PlantSpot { let pos: F3; let kind: Int }      // 0 coral tip, 1 grass, 2 sea fan, 3 home
+var REEF_SPOTS: [PlantSpot] = []
+
 let CORAL_COLORS: [UInt32] = [0xFF5C8A, 0xFF8C42, 0x9B6BFF, 0x3FD0C9, 0xFFC94A, 0xE05BD0, 0x6FE36A]
 
 func buildReef(_ L: ReefLayout) -> Mesh {
     let m = Mesh()
     var r = Rand(L.seed)
+    REEF_SPOTS = []
 
     // sand: a gently rippled plane that runs back into the distance
     let zs: [Float] = stride(from: -4.5, through: 7, by: 0.16).map { $0 }
@@ -64,6 +69,7 @@ func buildReef(_ L: ReefLayout) -> Mesh {
                 q += d * len / Float(n - 1)
             }
             let tipGlow: Float = depth == 0 ? 1 : 0.25
+            if depth == 0 && r.chance(0.5) { REEF_SPOTS.append(PlantSpot(pos: q, kind: 0)) }
             m.tube(pts, radii, color: { i in mix(color * 0.55, color, t: Float(i) / Float(n - 1)) },
                    glow: { i in i == n - 1 ? tipGlow : (Float(i) / Float(n - 1)) * 0.1 },
                    flexBase: 0.1 * Float(3 - depth), flexTop: 0.1 * Float(4 - depth), seed: seed, sides: 5)
@@ -118,6 +124,7 @@ func buildReef(_ L: ReefLayout) -> Mesh {
             }
         }
         twig(base, F3(0, 1, 0), size * 0.3, 5)
+        REEF_SPOTS.append(PlantSpot(pos: base + F3(0, size * 0.6, 0), kind: 2))
     }
 
     // tube sponges: a cluster of open pipes
@@ -134,6 +141,7 @@ func buildReef(_ L: ReefLayout) -> Mesh {
 
     // sea grass: long thin blades that lean with the current
     func grass(_ base: F3, size: Float, seed: Float) {
+        REEF_SPOTS.append(PlantSpot(pos: base + F3(0, size * 0.55, 0), kind: 1))
         for _ in 0..<(4 + r.int(5)) {
             let off = F3(r.range(-0.2, 0.2), 0, r.range(-0.15, 0.15))
             let h = size * r.range(0.6, 1.3)
@@ -149,6 +157,7 @@ func buildReef(_ L: ReefLayout) -> Mesh {
 
     // the clownfish's home: a bush of soft, glowing tentacles on a mound
     func softCoral(_ c: F3, size: Float) {
+        REEF_SPOTS.append(PlantSpot(pos: c + F3(0, size * 0.55, 0), kind: 3))
         brain(c + F3(0, -0.05, 0), rad: size * 0.55, color: hex(0x7A4E8C), seed: 3)
         for _ in 0..<70 {
             let ph = r.range(0, TWO_PI), th = r.range(0.05, 1.25)

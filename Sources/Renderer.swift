@@ -94,7 +94,7 @@ struct FrameData {
     var time: Float = 0
     var light = F3(-0.35, 1, -0.45)
     var eye = F3(0, 0.2, -6)
-    var fish: [F4] = []                       // position + speed, for the reef
+    var stir: [(F4, F4)] = []                 // stirrings of the water: (position, strength), (flow, age)
     var draws: [(String, [Float])] = []       // species id, instance block (24 floats)
     var motes: [F4] = []                      // world position, brightness (< 0: a bubble)
     var reef = true
@@ -140,8 +140,9 @@ final class ScreenRenderer {
         b += [f.eye.x, f.eye.y, f.eye.z, 0]
         b += [f.time, Float(0.3), Float(1.5), Float(0)]
         b += [Float(cols), Float(rows), Float(moteCount), 0]
-        for i in 0..<8 { let p = i < f.fish.count ? f.fish[i] : F4(0, -99, 0, 0); b += [p.x, p.y, p.z, p.w] }
-        b += [Float(min(f.fish.count, 8)), 0, 0, 0]
+        for i in 0..<24 { let p = i < f.stir.count ? f.stir[i].0 : F4(0, -99, 0, 0); b += [p.x, p.y, p.z, p.w] }
+        for i in 0..<24 { let v = i < f.stir.count ? f.stir[i].1 : F4(0, 0, 0, 9); b += [v.x, v.y, v.z, v.w] }
+        b += [Float(min(f.stir.count, 24)), 0, 0, 0]
         b += [canvasOrigin.x, canvasOrigin.y, canvasZoom, f.guides ? 1 : 0]
         b += [gridOffset.x, gridOffset.y, 0, 0]
         return b
