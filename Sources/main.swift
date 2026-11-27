@@ -10,6 +10,32 @@ func savePNG(_ img: CGImage, _ path: String) {
 }
 
 let args = CommandLine.arguments
+if let i = args.firstIndex(of: "--record") {
+    // frames of the main screen with only the bush and the clownfish: <dir>/f0000.png …, <count> frames at 15 fps
+    let dir = args[i + 1], count = Int(args[i + 2]) ?? 90
+    let aq = Aquarium()
+    let s = NSScreen.screens[0]
+    let p = ScreenPlace(screen: s, frame: s.frame, id: "main", origin: .zero, zoom: 1, floorLift: 0)
+    aq.configure([p], pan: 0, size: 1)
+    aq.world.clown.scale = 1.3
+    aq.world.nextVisit = 1e9
+    for _ in 0..<(8 * 60) { aq.world.step(dt: 1.0 / 60) }
+    let r = ScreenRenderer(cols: p.cols, rows: p.rows, px: 1)
+    r.viewProj = aq.camera.viewProj(for: p.gridRect)
+    for n in 0..<count {
+        for _ in 0..<4 {
+            // lead the clownfish on a slow loop in front of the bush, as if it followed the cursor
+            let t = aq.world.t
+            aq.world.mouse = aq.world.home + F3(1.1 * sin(t * 0.42), 0.7 + 0.25 * sin(t * 0.84), -0.7 + 0.3 * cos(t * 0.42))
+            aq.world.step(dt: 1.0 / 60)
+        }
+        var f = aq.world.frame(); f.eye = aq.camera.eye
+        if let img = r.snapshot(f, widthPt: Int(p.frame.width), heightPt: Int(p.frame.height)) {
+            savePNG(img, String(format: "%@/f%04d.png", dir, n))
+        }
+    }
+    exit(0)
+}
 if let i = args.firstIndex(of: "--crab") {
     // the crab alone, large, a little from above: <path>.png
     GPU.shared.fish["crab"] = GPU.shared.upload(buildCrab())
