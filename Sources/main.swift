@@ -1,3 +1,4 @@
+import simd
 import AppKit
 import ImageIO
 import UniformTypeIdentifiers
@@ -9,6 +10,27 @@ func savePNG(_ img: CGImage, _ path: String) {
 }
 
 let args = CommandLine.arguments
+if let i = args.firstIndex(of: "--portraits") {
+    // every species alone, side on, large: <prefix>-<id>.png
+    let prefix = args.count > i + 1 ? args[i + 1] : "fish"
+    for sp in [CLOWN] + SPECIES {
+        if GPU.shared.fish[sp.id] == nil { GPU.shared.fish[sp.id] = GPU.shared.upload(buildFish(sp)) }
+        let cols = 60, rows = 22
+        let r = ScreenRenderer(cols: cols, rows: rows, px: 2)
+        let eye = F3(-0.05, 0.08, -1.7)
+        let mirror = M4(diagonal: F4(-1, 1, 1, 1))
+        let proj: M4 = perspective(fovY: 0.62, aspect: Float(cols * 12) / Float(rows * 18), near: 0.1, far: 10)
+        let view: M4 = lookAt(eye: eye, target: F3(-0.05, 0, 0), up: F3(0, 1, 0))
+        r.viewProj = mirror * proj * view
+        let fish = Fish(sp, at: .zero, seed: 1)
+        fish.scale = 1 / sp.length
+        fish.phase = 1.2; fish.amp = 0.6; fish.yaw = 0.25
+        var f = FrameData(); f.reef = false; f.eye = eye
+        f.draws = [(sp.id, fish.instance())]
+        if let img = r.snapshot(f, widthPt: cols * 12, heightPt: rows * 18) { savePNG(img, "\(prefix)-\(sp.id).png") }
+    }
+    exit(0)
+}
 if let i = args.firstIndex(of: "--snapshot") {
     // render every screen after a few seconds of swimming, to PNG files: <prefix>-<screen>.png
     let prefix = args.count > i + 1 ? args[i + 1] : "shot"
@@ -35,6 +57,11 @@ if let i = args.firstIndex(of: "--snapshot") {
     exit(0)
 }
 
+// only one wallpaper at a time: a second copy steps aside
+if let id = Bundle.main.bundleIdentifier,
+   NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: { $0.processIdentifier != getpid() }) {
+    exit(0)
+}
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let delegate = AppDelegate()

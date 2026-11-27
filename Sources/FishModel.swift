@@ -27,6 +27,15 @@ struct Species {
     }
     func halfWidth(_ s: Float) -> Float { halfHeight(s) * width * (1 - 0.35 * s) }
     var swatch: F3 { paint(0.45, 0.2).0 }
+    // 0: tail swimmer, 1: rows with its pectorals (tangs, angels), 2: hovers (mandarin), 3: darts and stops (goby, gramma)
+    var style: Int {
+        switch id {
+        case "bluetang", "yellowtang", "emperor", "idol": return 1
+        case "mandarin": return 2
+        case "neon", "gramma": return 3
+        default: return 0
+        }
+    }
 }
 
 let CLOWN = Species(
@@ -64,19 +73,24 @@ let SPECIES: [Species] = [
                 let k = smooth(0.4, 0.56, s)
                 return (mix(hex(0xB22CE0), hex(0xFFCC22), t: k), 0)
             }),
-    Species(id: "neon", name: "Неоновий бичок", length: 0.42, depth: 0.11, width: 0.9, deepestAt: 0.35, snout: 1.0, peduncle: 0.55,
+    Species(id: "neon", name: "Неоновий бичок", length: 0.45, depth: 0.14, width: 0.9, deepestAt: 0.3, snout: 0.9, peduncle: 0.55,
             dorsal: [(0.3, 0.48, 0.08, 0.4), (0.55, 0.86, 0.07, 0.5)], anal: (0.58, 0.86, 0.06), tailLength: 0.22, tailFork: 0,
             tailSpread: 0.6, pectoral: 0.12, finColor: hex(0x30364A), finEdge: hex(0x70D8FF), tailColor: hex(0x2C3244), cruise: 0.6,
-            paint: { s, v in abs(v - 0.15) < 0.25 && s > 0.05 ? (hex(0x3CD8FF), 0.55) : (hex(0x22242E), 0) }),
+            paint: { s, v in
+                if abs(v - 0.12) < 0.3 && s > 0.04 { return (hex(0x46E6FF), 0.8) }
+                return v < -0.3 ? (hex(0x6A7088), 0) : (hex(0x2A2E3C), 0)
+            }),
     Species(id: "mandarin", name: "Мандаринка", length: 0.5, depth: 0.2, width: 0.85, deepestAt: 0.35, snout: 0.9, peduncle: 0.5,
-            dorsal: [(0.2, 0.38, 0.2, 0.3), (0.48, 0.86, 0.13, 0.5)], anal: (0.55, 0.86, 0.12), tailLength: 0.24, tailFork: 0,
+            dorsal: [(0.22, 0.36, 0.12, 0.4), (0.46, 0.86, 0.12, 0.5)], anal: (0.5, 0.86, 0.12), tailLength: 0.24, tailFork: 0,
             tailSpread: 0.8, pectoral: 0.2, finColor: hex(0xFF7028), finEdge: hex(0x50A8FF), tailColor: hex(0xF06428), cruise: 0.45,
             paint: { s, v in
-                let swirl = sin(s * 32 + 4 * sin(v * 3.3 + s * 5)) > 0.2
-                return swirl ? (hex(0x2A8CFF), 0.2) : (hex(0xFF7A22), 0)
+                // wide wavy bands of orange and electric blue, with a thin dark seam between them
+                let w = sin(s * 15 + 2.2 * sin(v * 2.6 + s * 3))
+                if abs(w) < 0.12 { return (hex(0x1A1830), 0) }
+                return w > 0 ? (hex(0x2E9AFF), 0.25) : (hex(0xFF8A2A), 0)
             }),
-    Species(id: "idol", name: "Мавританський ідол", length: 0.78, depth: 0.42, width: 0.35, deepestAt: 0.38, snout: 2.2, peduncle: 0.2,
-            dorsal: [(0.22, 0.48, 0.6, 1.4), (0.5, 0.8, 0.13, 0.5)], anal: (0.4, 0.8, 0.22), tailLength: 0.24, tailFork: 0.4,
+    Species(id: "idol", name: "Мавританський ідол", length: 0.8, depth: 0.38, width: 0.32, deepestAt: 0.34, snout: 3.0, peduncle: 0.18,
+            dorsal: [(0.24, 0.42, 0.28, 0.6), (0.27, 0.34, 0.95, 1.7), (0.45, 0.8, 0.14, 0.5)], anal: (0.36, 0.78, 0.26), tailLength: 0.24, tailFork: 0.4,
             tailSpread: 0.7, pectoral: 0.16, finColor: hex(0x1C1C22), finEdge: hex(0xF4F2E8), tailColor: hex(0x18181E), cruise: 0.55,
             paint: { s, v in
                 if s < 0.07 { return (hex(0xFF9A3C), 0) }

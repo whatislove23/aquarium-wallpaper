@@ -27,7 +27,8 @@ final class Fish {
     }
 
     var size: Float { sp.length * scale }
-    var maxSpeed: Float { 0.55 + 0.6 * size }
+    var maxSpeed: Float { (0.55 + 0.6 * size) * (sp.style == 2 ? 0.55 : 1) }
+    var dartClock: Float = 0, nextDart: Float = 1.5
     var mouth: F3 { pos + F3(cos(yaw), sin(pitch), -sin(yaw)) * size * 0.5 }
 
     // turn towards a velocity we would like to have, no faster than a fish can
@@ -56,8 +57,20 @@ final class Fish {
         let sp = simd_length(vel)
         if sp > maxSpeed * (flee > 0 ? 1.8 : 1.4) { vel *= maxSpeed * (flee > 0 ? 1.8 : 1.4) / sp }
         // every sweep of the tail is a small push; between them the fish coasts
+        // darting fish go in little hops: a quick push, then they brake almost to a stop
+        if self.sp.style == 3 {
+            dartClock += dt
+            if dartClock > nextDart, simd_length(vel) > 0.05 {
+                dartClock = 0
+                nextDart = rng.range(0.8, 2.2)
+                vel += normalizeSafe(vel) * maxSpeed * 0.9
+            }
+            vel *= max(0, 1 - 1.6 * dt)
+        }
+        // hoverers bob gently in place
+        if self.sp.style == 2 { vel.y += 0.05 * sin(phase * 0.5) * dt }
         let effortNow = clampf(simd_length(vel) / maxSpeed, 0, 1.8)
-        let surge = 1 + 0.22 * effortNow * sin(2 * phase - 0.6)
+        let surge = 1 + (self.sp.style == 1 ? 0.08 : 0.22) * effortNow * sin(2 * phase - 0.6)
         pos += vel * dt * surge
         // heading follows the velocity, smoothly; pitch only a little
         let horiz = simd_length(F2(vel.x, vel.z))
@@ -74,10 +87,13 @@ final class Fish {
         roll += (clampf(-yawRate * 0.18, -0.45, 0.45) - roll) * min(1, 4 * dt)
         // the tail beats faster and wider the harder it swims; slow, the fish rows with its pectorals
         let effort = clampf(simd_length(vel) / maxSpeed, 0, 1.8)
-        phase += dt * TWO_PI * (0.9 + 2.6 * effort)
-        flap += dt * TWO_PI * (2.6 - 0.9 * min(effort, 1))
-        amp += ((0.3 + 1.1 * effort) - amp) * min(1, 2.5 * dt)
-        pect += ((1.4 - 0.9 * min(effort, 1)) - pect) * min(1, 2 * dt)
+        // tail swimmers beat the tail; rowers and hoverers keep the tail quiet and work their pectorals
+        let tailK: Float = self.sp.style == 1 ? 0.55 : (self.sp.style == 2 ? 0.35 : 1)
+        let pectK: Float = self.sp.style == 0 ? 1 : 1.5
+        phase += dt * TWO_PI * (0.9 + 2.6 * effort) * (self.sp.style == 2 ? 0.6 : 1)
+        flap += dt * TWO_PI * (2.6 - 0.9 * min(effort, 1)) * (self.sp.style == 1 ? 1.25 : 1)
+        amp += ((0.3 + 1.1 * effort) * tailK - amp) * min(1, 2.5 * dt)
+        pect += ((1.4 - 0.9 * min(effort, 1)) * pectK - pect) * min(1, 2 * dt)
     }
 
     func instance() -> [Float] {
