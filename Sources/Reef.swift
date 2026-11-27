@@ -197,66 +197,45 @@ func buildReef(_ L: ReefLayout) -> Mesh {
         }
     }
 
-    // the clownfish's home: one big leather coral on a rock. Thick fleshy stalks, each topped by a wide cap
-    // crowded with long polyps whose pale tips glow; spaced so every polyp reads on its own
+    // the clownfish's home: one lush bush of thick, fleshy branches growing straight out of a low mound,
+    // no trunk; they fan out in every direction and curl up, with rounded turquoise tips
     func leather(_ c: F3, size: Float) {
-        let flesh = hex(0xE8B89C), polyp = hex(0xE3A994), tipCol = hex(0x9FE6DA)
-        // (offset x, offset z, height, cap radius, lean)
-        let heads: [(Float, Float, Float, Float, Float)] = [(-0.75, 0.15, 0.62, 0.55, -0.35), (0.1, -0.05, 0.95, 0.7, 0.05), (0.95, 0.2, 0.7, 0.55, 0.4)]
-        var best = F3(0, -9, 0)
-        for (hi, (ox, oz, hgt, capR, lean)) in heads.enumerated() {
-            let root = c + F3(ox * 0.35, 0, oz) * size
-            let head = c + F3(ox + lean * 0.3, hgt, oz) * size
-            if head.y > best.y { best = head }
-            // a thick, gently curved stalk that flares into the cap
-            let mid = (root + head) / 2 + F3(lean * 0.12 * size, 0, 0)
-            var pts: [F3] = [], radii: [Float] = []
+        let flesh = hex(0xE8B89C), branchCol = hex(0xE6AE96), tipCol = hex(0x9FE6DA)
+        let R0 = size * 0.62
+        m.lathe(c, steps: 8, around: 32, profile: { t in (R0 * t, size * 0.16 * (1 - t * t)) },
+                color: { t, _ in flesh * (0.55 + 0.35 * (1 - t)) }, flex: 0.02, seed: 1)
+        let count = 75
+        for i in 0..<count {
+            let u = (Float(i) + 0.5) / Float(count)
+            let rr = R0 * sqrt(u) * 0.95
+            let a = Float(i) * 2.39996
+            let out = F3(cos(a), 0, sin(a) * 0.8)
+            let rim = sqrt(u)
+            let root = c + out * rr + F3(0, size * 0.16 * (1 - u) - 0.01, 0)
+            let upK: Float = 1.0 - 0.45 * rim, outK: Float = 0.15 + 1.3 * rim
+            let jitter = F3(r.range(-0.18, 0.18), r.range(-0.05, 0.1), r.range(-0.18, 0.18))
+            let dir = normalizeSafe(F3(0, upK, 0) + out * outK + jitter)
+            let len = size * r.range(0.8, 1.15) * (0.8 + 0.35 * rim)
+            let curlUp: Float = 0.35 + 0.4 * rim
+            let side = normalizeSafe(simd_cross(dir, F3(0, 1, 0)))
+            let curl = side * r.range(-0.5, 0.5) + F3(0, curlUp, 0)
+            var pts: [F3] = [], rad: [Float] = []
             for j in 0..<8 {
                 let t = Float(j) / 7
-                let w0: Float = (1 - t) * (1 - t), w1: Float = 2 * t * (1 - t), w2: Float = t * t
-                let p: F3 = root * w0 + mid * w1 + head * w2
+                let p: F3 = root + (dir + curl * t * t) * len * t
                 pts.append(p)
-                let rad: Float = 0.16 - 0.04 * sin(PI * t) + 0.12 * pow(t, 4)
-                radii.append(size * rad)
+                let w: Float = j == 7 ? 0.034 : 0.034 - 0.01 * t
+                rad.append(size * w)
             }
-            m.tube(pts, radii, color: { j in flesh * (0.55 + 0.45 * Float(j) / 7) }, glow: { _ in 0 },
-                   flexBase: 0, flexTop: 0.03, seed: Float(hi), sides: 16, bump: 0.03, bumpScale: 8)
-            let R0 = capR * size
-            // the cap: a shallow dome on top, a slight bowl underneath
-            m.lathe(head, steps: 8, around: 36, profile: { t in (R0 * t, 0.1 * R0 * (1 - t * t)) },
-                    color: { t, _ in flesh * (0.85 + 0.15 * (1 - t)) }, flex: 0.04, seed: Float(hi))
-            m.lathe(head, steps: 6, around: 36, profile: { t in (R0 * t, -0.08 * R0 * (1 - t) - 0.02 * R0) },
-                    color: { _, _ in flesh * 0.5 }, flex: 0.04, seed: Float(hi) + 0.5)
-            // polyps on the cap, spread evenly (a sunflower spiral), leaning out more towards the rim
-            let count = Int(95 * capR * capR / 0.49)
-            for i in 0..<count {
-                let u = (Float(i) + 0.5) / Float(count)
-                let rr = R0 * sqrt(u) * 0.97
-                let a = Float(i) * 2.39996
-                let out = F3(cos(a), 0, sin(a))
-                let base = head + out * rr + F3(0, 0.1 * R0 * (1 - u) + 0.005, 0)
-                let rim = sqrt(u)
-                let upK: Float = 1.0 - 0.55 * rim, outK: Float = 0.15 + 0.95 * rim
-                let jitter = F3(r.range(-0.12, 0.12), 0, r.range(-0.12, 0.12))
-                let dir = normalizeSafe(F3(0, upK, 0) + out * outK + jitter)
-                let len = size * r.range(0.4, 0.55) * (0.8 + 0.3 * rim)
-                let curl = F3(r.range(-0.2, 0.2), -0.25 * rim, r.range(-0.2, 0.2))
-                var tp: [F3] = [], tr: [Float] = []
-                for j in 0..<6 {
-                    let t = Float(j) / 5
-                    tp.append(base + (dir + curl * t * t) * len * t)
-                    tr.append(size * (j == 5 ? 0.017 : 0.012 - 0.002 * t))      // thin, with a little bulb at the tip
-                }
-                m.tube(tp, tr, color: { j in j == 5 ? tipCol : polyp * (0.85 + 0.06 * Float(j)) },
-                       glow: { j in j == 5 ? 0.3 : 0 }, flexBase: 0.15, flexTop: 1, seed: r.float(), sides: 5)
-            }
+            m.tube(pts, rad, color: { j in j == 7 ? tipCol : branchCol * (0.6 + 0.06 * Float(j)) },
+                   glow: { j in j == 7 ? 0.3 : 0 }, flexBase: 0.1, flexTop: 1, seed: r.float(), sides: 7)
         }
-        REEF_SPOTS.append(PlantSpot(pos: best + F3(0, 0.15, 0), kind: 3))
+        REEF_SPOTS.append(PlantSpot(pos: c + F3(0, size * 0.55, 0), kind: 3))
     }
 
     // the rock it grows on, and a few others half sunk in the sand; nothing else grows here
     rock(floorPoint(L.home.x, L.home.z) + F3(0, -0.15, 0), F3(1.0, 0.45, 0.7), seed: 2)
-    leather(F3(L.home.x, L.floorAt(L.home.x) + 0.2, L.home.z), size: 1.0)
+    leather(F3(L.home.x, L.floorAt(L.home.x) + 0.1, L.home.z), size: 0.95)
     var x = L.xMin
     while x < L.xMax {
         if abs(x - L.home.x) > 2.2 {
