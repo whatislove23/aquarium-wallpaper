@@ -117,6 +117,7 @@ fragment GOut fScene(SOut in [[stage_in]], constant Frame& F [[buffer(1)]], bool
     float rim = pow(1.0 - max(dot(n, view), 0.0), 3.0);
     int k = int(in.kind + 0.5);
     float3 c = in.color * (0.22 + 0.95 * diff) + in.color * rim * 0.3;
+    if (k == 1) c *= 0.55 + 0.6 * smoothstep(0.0, 0.6, in.flex + 0.15);
     float3 hv = normalize(L + view);
     float spec = pow(max(dot(n, hv), 0.0), 24.0);
     if (in.kind > 1.5 && in.kind < 7.5 && in.kind != 6.0) c += float3(0.9, 0.95, 1.0) * spec * 0.35;
