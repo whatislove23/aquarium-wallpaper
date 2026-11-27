@@ -129,6 +129,11 @@ final class World {
     var fishScale: Float = 1.3
     var rng = Rand(99)
     var spots: [PlantSpot] = []
+    var school: [Fish] = []
+    var schoolGoal = F3(0, 0, 1.5), schoolTimer: Float = 0
+    var crab: Critter?
+    var visitor: Critter?
+    var nextVisit: Float = 45
     var events: [(F3, F3, Float, Float)] = []      // a nibble or a rub: where, which way, how hard, when
     var puffs: [(F3, Float)] = []                  // bubbles shaken out of plants: where, how long left
     var lastMouse: F3?, mouseFlow = F3(0, 0, 0)
@@ -169,6 +174,34 @@ final class World {
         motes.removeAll { $0.bubble }
         for v in vents { for _ in 0..<6 { motes.append(Mote(p: v + F3(0, rng.range(0, top - v.y), 0), base: v, lit: 0, bubble: true, speed: rng.range(0.25, 0.5))) } }
         clown.pos = home + F3(0.3, 0.7, -0.4)
+        if school.isEmpty, let neon = SPECIES.first(where: { $0.id == "neon" }) {
+            for i in 0..<12 {
+                let f = Fish(neon, at: F3(xMin + 1.5 + rng.range(-0.4, 0.4), floorAt(xMin + 1.5) + 1.0 + rng.range(-0.3, 0.3), 1.2 + rng.range(-0.3, 0.3)), seed: UInt64(100 + i))
+                f.scale = 0.42
+                school.append(f)
+            }
+            schoolGoal = F3(xMin + 2, floorAt(xMin + 2) + 1.0, 1.2)
+        }
+        if crab == nil {
+            let x = home.x + 1.8
+            crab = Critter("crab", at: F3(x, floorAt(x), 0.6), seed: 3)
+            crab!.scale = 0.75
+        }
+    }
+
+    // a visitor now: a ray, a turtle or a jellyfish crossing the far water
+    func spawnVisitor(_ kind: String? = nil) {
+        let kinds = ["ray", "turtle", "jelly"]
+        let id = kind ?? kinds[rng.int(kinds.count)]
+        let fromLeft = rng.chance(0.5)
+        let z = rng.range(1.6, 2.6)
+        let y = id == "jelly" ? top - rng.range(1.0, 1.3) : top - rng.range(0.35, 0.8)
+        let v = Critter(id, at: F3(fromLeft ? xMin - 1.5 : xMax + 1.5, y, z), seed: UInt64(t * 100))
+        let speed: Float = id == "jelly" ? 0.13 : (id == "ray" ? 0.4 : 0.3)
+        v.vel = F3(fromLeft ? speed : -speed, id == "jelly" ? 0.02 : 0, 0)
+        v.yaw = fromLeft ? 0 : PI
+        v.scale = id == "jelly" ? 1.1 : (id == "ray" ? 1.8 : 1.5)
+        visitor = v
     }
 
     func dropFood(_ p: F3) {
@@ -243,6 +276,9 @@ final class World {
     }
 
     func stepRest(dt: Float, all: [Fish]) {
+        stepSchool(dt: dt, big: all)
+        stepCrab(dt: dt)
+        stepVisitor(dt: dt)
         // guests: wander, keep clear of the home, bolt from a quick cursor, race for food
         for g in guests {
             g.timer += dt
@@ -337,16 +373,121 @@ final class World {
                 if motes[i].p.y > top + 0.2 { motes[i].p = motes[i].base + F3(rng.range(-0.05, 0.05), 0, 0) }
                 continue
             }
+            // drifting specks, swept aside by passing fish and drifting home again; they twinkle on their own
             let drift = F3(sin(t * 0.21 + motes[i].base.z * 2) * 0.12, sin(t * 0.17 + motes[i].base.x) * 0.06, 0)
-            var lit = motes[i].lit * exp(-dt / 1.4)
+            var p = motes[i].p
             for f in all {
-                let d2 = simd_length_squared(motes[i].p - f.pos)
-                let fast = clampf((simd_length(f.vel) - 0.4) * 1.5, 0, 1)
-                lit = max(lit, fast * exp(-d2 / 0.15))
+                let d = p - f.pos
+                let d2 = simd_length_squared(d)
+                if d2 < 0.3 { p += normalizeSafe(d) * (0.3 - d2) * simd_length(f.vel) * 1.2 * dt }
             }
-            motes[i].lit = lit
-            motes[i].p = motes[i].base + drift
+            p += (motes[i].base + drift - p) * min(1, 0.6 * dt)
+            motes[i].p = p
+            motes[i].lit = 0.5 + 0.5 * sin(t * (0.7 + 0.3 * sin(Float(i))) + Float(i) * 1.7)
         }
+    }
+
+    // the school: stay together, swim the same way, keep a little apart; follow a slowly moving goal;
+    // scatter from a quick cursor or a big fish and close up again
+    func stepSchool(dt: Float, big: [Fish]) {
+        guard !school.isEmpty else { return }
+        schoolTimer -= dt
+        if schoolTimer <= 0 {
+            schoolTimer = rng.range(6, 11)
+            let x = rng.range(xMin + 0.8, xMax - 0.8)
+            let p = F3(x, floorAt(x) + rng.range(0.6, 1.6), rng.range(0.3, 2.2))
+            if simd_length(p - home) > 1.3 { schoolGoal = p }
+        }
+        var centre = F3(0, 0, 0), heading = F3(0, 0, 0)
+        for f in school { centre += f.pos; heading += f.vel }
+        centre /= Float(school.count); heading /= Float(school.count)
+        for f in school {
+            let toGoal: F3 = (schoolGoal - centre) * Float(0.35)
+            let toCentre: F3 = (centre - f.pos) * Float(0.9)
+            let match: F3 = (heading - f.vel) * Float(1.2)
+            var acc: F3 = toGoal + toCentre + match
+            for o in school where o !== f {
+                let d: F3 = f.pos - o.pos
+                let l: Float = simd_length(d)
+                if l < 0.14 && l > 1e-4 { let k: Float = (0.14 - l) * 18 / l; acc += d * k }
+            }
+            for b in big {
+                let d: F3 = f.pos - b.pos
+                let l: Float = simd_length(d)
+                let r: Float = 0.55 + b.size * 0.3
+                if l < r && l > 1e-4 { let k: Float = 14 * (r - l) / l; acc += d * k }
+            }
+            if let m = mouse, mouseSpeed > 1.8 {
+                let d: F3 = f.pos - m
+                let l: Float = simd_length(d)
+                if l < 0.8 && l > 1e-4 { let k: Float = (0.8 - l) * 14 / l; acc += d * k }
+            }
+            let fromHome = f.pos - home
+            if simd_length(fromHome) < 1.2 { acc += normalizeSafe(fromHome) * 2 }
+            f.vel += acc * dt
+            f.integrate(self, dt: dt)
+        }
+    }
+
+    // the crab: wanders sideways along the sand with pauses; near the home, the clownfish shoos it off
+    func stepCrab(dt: Float) {
+        guard let c = crab else { return }
+        c.timer -= dt
+        let nearHome = abs(c.pos.x - home.x) < 1.4 && c.pos.z < home.z + 0.6
+        var speed: Float = 0.14
+        if nearHome && clown.pause <= 0 && food == nil {
+            // the clownfish dives at it; the crab scuttles away
+            c.target = F3(c.pos.x + (c.pos.x < home.x ? -1.6 : 1.6), 0, c.rng.range(0.3, 1.4))
+            speed = 0.45
+            c.rest = 0
+            if mouse == nil { clown.target = c.pos + F3(0, 0.25, -0.1); clown.timer = 0 }
+        }
+        if c.rest > 0 {
+            c.rest -= dt
+            c.amp += (0 - c.amp) * min(1, 4 * dt)
+        } else {
+            let to = F3(c.target.x - c.pos.x, 0, c.target.z - c.pos.z)
+            let d = simd_length(to)
+            if d < 0.08 || c.timer <= 0 {
+                c.timer = c.rng.range(5, 10)
+                c.rest = c.rng.range(1.5, 4)
+                let x = clampf(c.pos.x + c.rng.range(-1.5, 1.5), xMin + 0.5, xMax - 0.5)
+                c.target = F3(x, 0, c.rng.range(0.2, 1.6))
+            } else {
+                let dir = to / d
+                c.pos += dir * speed * dt
+                // a crab walks sideways: its body stays across the way it goes
+                let want = atan2(-dir.z, dir.x) + PI / 2
+                c.yaw += wrapPi(want - c.yaw) * min(1, 3 * dt)
+                c.amp += (1 - c.amp) * min(1, 4 * dt)
+                c.phase += dt * TWO_PI * (speed > 0.3 ? 4.5 : 2.2)
+            }
+        }
+        c.pos.y = floorAt(c.pos.x) + 0.01
+    }
+
+    func stepVisitor(dt: Float) {
+        nextVisit -= dt
+        if visitor == nil && nextVisit <= 0 {
+            spawnVisitor()
+            nextVisit = rng.range(150, 260)
+        }
+        guard let v = visitor else { return }
+        v.pos += v.vel * dt
+        switch v.id {
+        case "jelly":
+            v.phase += dt * 2.4
+            v.amp = 1
+            v.pos.y += 0.06 * max(sin(v.phase), 0) * dt
+        case "ray":
+            v.phase += dt * 2.0
+            v.amp = 1
+            v.pos.y += 0.05 * sin(t * 0.4) * dt
+        default:
+            v.flap += dt * TWO_PI * 0.45
+            v.reach = 1.6
+        }
+        if v.pos.x < xMin - 2.5 || v.pos.x > xMax + 2.5 { visitor = nil }
     }
 
     func frame() -> FrameData {
@@ -371,7 +512,10 @@ final class World {
             }
         }
         f.draws = all.map { ($0.sp.id, $0.instance()) }
-        f.motes = motes.map { F4($0.p.x, $0.p.y, $0.p.z, $0.bubble ? -0.5 : 0.08 + 0.92 * $0.lit) }
+        f.draws += school.map { ($0.sp.id, $0.instance()) }
+        if let c = crab { f.draws.append(("crab", c.instance())) }
+        if let v = visitor { f.draws.append((v.id, v.instance())) }
+        f.motes = motes.map { F4($0.p.x, $0.p.y, $0.p.z, $0.bubble ? -0.5 : 0.1 + 0.35 * $0.lit) }
         for p in puffs { f.motes.append(F4(p.0.x, p.0.y, p.0.z, -0.8)) }
         if let food { f.motes.append(F4(food.x, food.y, food.z, 2.5)) }
         if let b = biteAt, t - biteTime < 0.6 {

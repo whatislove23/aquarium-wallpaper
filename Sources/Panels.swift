@@ -136,7 +136,7 @@ final class FishPanel: NSObject {
         if let p = portraits[sp.id] { return p }
         let cols = 24, rows = 8
         let r = ScreenRenderer(cols: cols, rows: rows, px: 2)
-        let aspect = Float(cols * 12) / Float(rows * 18)
+        let aspect = Float(cols * CELL_W) / Float(rows * CELL_H)
         let view = lookAt(eye: F3(-0.05, 0.05, -1.9), target: F3(-0.05, 0, 0), up: F3(0, 1, 0))
         r.viewProj = M4(diagonal: F4(-1, 1, 1, 1)) * perspective(fovY: 0.42, aspect: aspect, near: 0.1, far: 10) * view
         let fish = Fish(sp, at: .zero, seed: 1)
@@ -148,7 +148,7 @@ final class FishPanel: NSObject {
         f.reef = false
         f.eye = F3(-0.05, 0.05, -1.9)
         f.draws = [(sp.id, fish.instance())]
-        let img = r.snapshot(f, widthPt: cols * 12, heightPt: rows * 18).map { NSImage(cgImage: $0, size: NSSize(width: cols * 12 / 2 * 3 / 2, height: rows * 18 / 2 * 3 / 2)) } ?? NSImage()
+        let img = r.snapshot(f, widthPt: cols * CELL_W, heightPt: rows * CELL_H).map { NSImage(cgImage: $0, size: NSSize(width: cols * CELL_W * 3 / 4, height: rows * CELL_H * 3 / 4)) } ?? NSImage()
         portraits[sp.id] = img
         return img
     }

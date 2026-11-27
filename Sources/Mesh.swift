@@ -11,6 +11,7 @@ let VERTEX_FLOATS = 16
 
 enum Kind: Float {
     case rock = 0, reef = 1, body = 2, fin = 3, pectoralL = 4, pectoralR = 5, sand = 6, tail = 7, particle = 8
+    case leg = 9, wing = 10, bell = 11, trail = 12
 }
 
 final class Mesh {

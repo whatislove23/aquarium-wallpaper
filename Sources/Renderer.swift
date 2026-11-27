@@ -48,22 +48,24 @@ final class GPU {
                 i: device.makeBuffer(bytes: m.idx, length: m.idx.count * 4)!, count: m.idx.count)
     }
 
-    // Menlo, 20 px on a 12 × 18 cell (scaled for Retina): one strip of 95 glyphs, plus how much ink each glyph has
+    // SF Mono, sized to fill an 11 × 20 cell (scaled for Retina), each glyph centred on its cell's line:
+    // one strip of 95 glyphs, plus how much ink each glyph has
     var atlases: [Int: (MTLTexture, [Float])] = [:]
     func atlas(px: Int) -> (MTLTexture, [Float]) {
         if let a = atlases[px] { return a }
-        let cw = 12 * px, ch = 18 * px
+        let cw = CELL_W * px, ch = CELL_H * px
         let ctx = CGContext(data: nil, width: 95 * cw, height: ch, bitsPerComponent: 8, bytesPerRow: 95 * cw,
                             space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
         ctx.setShouldSmoothFonts(false)
-        let font = CTFontCreateWithName("Menlo-Regular" as CFString, CGFloat(20 * px), nil)
-        let ascent = CTFontGetAscent(font)
+        let font = NSFont.monospacedSystemFont(ofSize: CGFloat(CELL_W * px) / 0.6, weight: .regular) as CTFont
+        let ascent = CTFontGetAscent(font), descent = CTFontGetDescent(font)
+        let baseline = (CGFloat(ch) - (ascent + descent)) / 2 + descent
         let attrs: [NSAttributedString.Key: Any] = [.init(kCTFontAttributeName as String): font,
                                                     .init(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1)]
         for i in 1..<95 {
             let line = CTLineCreateWithAttributedString(NSAttributedString(string: String(UnicodeScalar(UInt8(32 + i))), attributes: attrs))
-            let lift = CGFloat((i == 63 ? 5 : 3) * px)                      // '_' sits lower
-            ctx.textPosition = CGPoint(x: CGFloat(i * cw), y: CGFloat(ch) + lift - ascent)
+            let w = CTLineGetTypographicBounds(line, nil, nil, nil)
+            ctx.textPosition = CGPoint(x: CGFloat(i * cw) + (CGFloat(cw) - CGFloat(w)) / 2, y: baseline)
             CTLineDraw(line, ctx)
         }
         let data = ctx.data!.assumingMemoryBound(to: UInt8.self)
@@ -110,7 +112,7 @@ final class ScreenRenderer {
     let atlas: MTLTexture, cov: [Float]
     var viewProj = matrix_identity_float4x4
     var canvasOrigin = F2(0, 0), canvasZoom: Float = 1, gridOffset = F2(0, 0)
-    let wNx = gaussian(0.8), wNy = gaussian(0.55), wFx = gaussian(3.2), wFy = gaussian(2.2)
+    let wNx = gaussian(1.1), wNy = gaussian(0.6), wFx = gaussian(4.5), wFy = gaussian(2.5)
 
     init(cols: Int, rows: Int, px: Int) {
         self.cols = cols; self.rows = rows; self.px = px
@@ -138,13 +140,13 @@ final class ScreenRenderer {
         for c in [m.columns.0, m.columns.1, m.columns.2, m.columns.3] { b += [c.x, c.y, c.z, c.w] }
         b += [f.light.x, f.light.y, f.light.z, 0]
         b += [f.eye.x, f.eye.y, f.eye.z, 0]
-        b += [f.time, Float(0.3), Float(1.5), Float(0)]
+        b += [f.time, Float(0.3), Float(CELL_H) / Float(CELL_W), Float(0)]
         b += [Float(cols), Float(rows), Float(moteCount), 0]
         for i in 0..<24 { let p = i < f.stir.count ? f.stir[i].0 : F4(0, -99, 0, 0); b += [p.x, p.y, p.z, p.w] }
         for i in 0..<24 { let v = i < f.stir.count ? f.stir[i].1 : F4(0, 0, 0, 9); b += [v.x, v.y, v.z, v.w] }
         b += [Float(min(f.stir.count, 24)), 0, 0, 0]
         b += [canvasOrigin.x, canvasOrigin.y, canvasZoom, f.guides ? 1 : 0]
-        b += [gridOffset.x, gridOffset.y, 0, 0]
+        b += [gridOffset.x, gridOffset.y, Float(CELL_W), Float(CELL_H)]
         return b
     }
 
@@ -225,8 +227,8 @@ final class ScreenRenderer {
 
         // 3. the letters on screen
         if let e = cb.makeRenderCommandEncoder(descriptor: target) {
-            let cw = Float(12 * px), ch = Float(18 * px)
-            var u: [Float] = [cw, ch, Float((width - cols * 12 * px) / 2), Float((height - rows * 18 * px) / 2),
+            let cw = Float(CELL_W * px), ch = Float(CELL_H * px)
+            var u: [Float] = [cw, ch, Float((width - cols * CELL_W * px) / 2), Float((height - rows * CELL_H * px) / 2),
                               Float(cols), Float(rows), sample, 0]
             e.setRenderPipelineState(gpu.lettersPipe)
             e.setFragmentBytes(&u, length: u.count * 4, index: 0)

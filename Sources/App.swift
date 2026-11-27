@@ -27,7 +27,7 @@ final class WallpaperWindow: NSWindow, MTKViewDelegate {
     init(place: ScreenPlace, app: AppDelegate) {
         self.place = place
         self.app = app
-        let s = place.screen
+        let s = place.screen!
         mtk = MTKView(frame: NSRect(origin: .zero, size: s.frame.size), device: GPU.shared.device)
         renderer = ScreenRenderer(cols: place.cols, rows: place.rows, px: max(Int(s.backingScaleFactor.rounded()), 1))
         super.init(contentRect: s.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -55,7 +55,7 @@ final class WallpaperWindow: NSWindow, MTKViewDelegate {
         renderer.viewProj = app.aq.camera.viewProj(for: place.gridRect)
         renderer.canvasOrigin = F2(Float(place.origin.x), Float(place.origin.y))
         renderer.canvasZoom = place.zoom
-        renderer.gridOffset = F2(Float(place.screen.frame.width) - Float(place.cols * 12), Float(place.screen.frame.height) - Float(place.rows * 18)) / 2
+        renderer.gridOffset = F2(Float(place.frame.width) - Float(place.cols * CELL_W), Float(place.frame.height) - Float(place.rows * CELL_H)) / 2
         guard let rp = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
               let cb = GPU.shared.queue.makeCommandBuffer() else { return }
         renderer.encode(cb, app.frame, target: rp, width: Int(view.drawableSize.width), height: Int(view.drawableSize.height))
@@ -121,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let top = NSScreen.screens.map { $0.frame.maxY }.max() ?? 0
         return NSScreen.screens.map { s in
             let id = screenID(s)
-            return ScreenPlace(screen: s, id: id,
+            return ScreenPlace(screen: s, frame: s.frame, id: id,
                                origin: CGPoint(x: Double(s.frame.minX) + Settings.double("align.\(id).dx", 0),
                                                y: Double(top - s.frame.maxY) + Settings.double("align.\(id).dy", 0)),
                                zoom: Float(Settings.double("align.\(id).zoom", 1)),
@@ -164,8 +164,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func canvasPoint(_ m: CGPoint) -> CGPoint? {
-        guard let p = aq.places.first(where: { $0.screen.frame.contains(m) }) else { return nil }
-        let f = p.screen.frame
+        guard let p = aq.places.first(where: { $0.frame.contains(m) }) else { return nil }
+        let f = p.frame
         return CGPoint(x: p.origin.x + (m.x - f.minX) / CGFloat(p.zoom), y: p.origin.y + (f.maxY - m.y) / CGFloat(p.zoom))
     }
     func worldPoint(_ m: CGPoint, z: Float) -> F3? {
@@ -289,9 +289,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let old = lastSig[id], old.count == sig.count, zip(old, sig).allSatisfy({ simd_length($0 - $1) < 0.05 }),
                now - (lastSnap[id] ?? 0) < 8 { continue }
             lastSig[id] = sig; lastSnap[id] = now
-            guard let img = w.renderer.snapshot(frame, widthPt: Int(w.place.screen.frame.width), heightPt: Int(w.place.screen.frame.height)) else { continue }
+            guard let img = w.renderer.snapshot(frame, widthPt: Int(w.place.frame.width), heightPt: Int(w.place.frame.height)) else { continue }
             let url = frameDir.appendingPathComponent("frame-\(id)-\(shotNo).jpg")
-            let screen = w.place.screen
+            guard let screen = w.place.screen else { continue }
             encodeQueue.async { [weak self] in
                 guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return }
                 CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)

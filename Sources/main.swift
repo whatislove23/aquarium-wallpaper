@@ -19,7 +19,7 @@ if let i = args.firstIndex(of: "--portraits") {
         let r = ScreenRenderer(cols: cols, rows: rows, px: 2)
         let eye = F3(-0.05, 0.08, -1.7)
         let mirror = M4(diagonal: F4(-1, 1, 1, 1))
-        let proj: M4 = perspective(fovY: 0.62, aspect: Float(cols * 12) / Float(rows * 18), near: 0.1, far: 10)
+        let proj: M4 = perspective(fovY: 0.62, aspect: Float(cols * CELL_W) / Float(rows * CELL_H), near: 0.1, far: 10)
         let view: M4 = lookAt(eye: eye, target: F3(-0.05, 0, 0), up: F3(0, 1, 0))
         r.viewProj = mirror * proj * view
         let fish = Fish(sp, at: .zero, seed: 1)
@@ -27,7 +27,7 @@ if let i = args.firstIndex(of: "--portraits") {
         fish.phase = 1.2; fish.amp = 0.6; fish.yaw = 0.25
         var f = FrameData(); f.reef = false; f.eye = eye
         f.draws = [(sp.id, fish.instance())]
-        if let img = r.snapshot(f, widthPt: cols * 12, heightPt: rows * 18) { savePNG(img, "\(prefix)-\(sp.id).png") }
+        if let img = r.snapshot(f, widthPt: cols * CELL_W, heightPt: rows * CELL_H) { savePNG(img, "\(prefix)-\(sp.id).png") }
     }
     exit(0)
 }
@@ -36,20 +36,21 @@ if let i = args.firstIndex(of: "--snapshot") {
     let prefix = args.count > i + 1 ? args[i + 1] : "shot"
     let seconds = args.count > i + 2 ? Float(args[i + 2]) ?? 6 : 6
     let aq = Aquarium()
-    let places = NSScreen.screens.map { ScreenPlace(screen: $0, id: screenID($0), origin: CGPoint(x: $0.frame.minX, y: (NSScreen.screens.map { $0.frame.maxY }.max() ?? 0) - $0.frame.maxY), zoom: 1, floorLift: 0) }
+    let places = NSScreen.screens.map { ScreenPlace(screen: $0, frame: $0.frame, id: screenID($0), origin: CGPoint(x: $0.frame.minX, y: (NSScreen.screens.map { $0.frame.maxY }.max() ?? 0) - $0.frame.maxY), zoom: 1, floorLift: 0) }
     aq.configure(places, pan: 0, size: 1)
     for (k, sp) in SPECIES.prefix(3).enumerated() {
         aq.world.guests.append(Fish(sp, at: aq.world.home + F3(Float(k) - 1, 0.6, -0.5), seed: UInt64(k + 5)))
     }
     aq.world.clown.scale = 1.3
+    if let v = ProcessInfo.processInfo.environment["VISITOR"] { aq.world.spawnVisitor(v); aq.world.visitor!.pos.x = aq.world.home.x - 1.8 }
     aq.world.guests.forEach { $0.scale = 1.3 }
     for _ in 0..<Int(seconds * 60) { aq.world.step(dt: 1.0 / 60) }
     var f = aq.world.frame()
     f.eye = aq.camera.eye
     for p in places {
-        let r = ScreenRenderer(cols: p.cols, rows: p.rows, px: Int(p.screen.backingScaleFactor))
+        let r = ScreenRenderer(cols: p.cols, rows: p.rows, px: Int(p.screen?.backingScaleFactor ?? 2))
         r.viewProj = aq.camera.viewProj(for: p.gridRect)
-        if let img = r.snapshot(f, widthPt: Int(p.screen.frame.width), heightPt: Int(p.screen.frame.height)) {
+        if let img = r.snapshot(f, widthPt: Int(p.frame.width), heightPt: Int(p.frame.height)) {
             savePNG(img, "\(prefix)-\(p.id).png")
             print("\(prefix)-\(p.id).png")
         }

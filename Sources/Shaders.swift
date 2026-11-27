@@ -63,6 +63,19 @@ vertex SOut vScene(uint vid [[vertex_id]], const device float* V [[buffer(0)]],
         p.x += b * 0.05 * reach * beat;
         p.z += I.swim.y * (0.012 + 0.17 * 0.09) * sin(6.0 * 0.3 - I.swim.x) + I.swim.z * 0.0225 * 1.6;
     }
+    // crab legs step in a ripple; a ray's wings wave; a jellyfish bell pulses and its tentacles trail
+    if (k == 9) {
+        float ph = I.swim.x + seed * 6.2832;
+        p.y += I.swim.y * 0.05 * max(sin(ph), 0.0) * b;
+        p.z += I.swim.y * 0.03 * cos(ph) * b;
+    }
+    if (k == 10) p.y += I.swim.y * 0.22 * flex * flex * sin(I.swim.x - flex * 2.5);
+    if (k == 11) { float pulse = 1.0 + 0.13 * sin(I.swim.x) * b; p.x *= pulse; p.z *= pulse; p.y *= 1.0 - 0.08 * sin(I.swim.x); }
+    if (k == 12) {
+        float sw = b * b;
+        p.x += sw * 0.12 * sin(I.swim.x * 0.6 + seed * 6.28 + b * 3.0);
+        p.z += sw * 0.1 * cos(I.swim.x * 0.5 + seed * 4.0 + b * 2.0);
+    }
     float4 w = I.model * float4(p, 1);
     float3 wn = normalize((I.model * float4(n, 0)).xyz);
 
@@ -120,7 +133,7 @@ fragment GOut fScene(SOut in [[stage_in]], constant Frame& F [[buffer(1)]], bool
     if (k == 1) c *= 0.55 + 0.6 * smoothstep(0.0, 0.6, in.flex + 0.15);
     float3 hv = normalize(L + view);
     float spec = pow(max(dot(n, hv), 0.0), 24.0);
-    bool isFish = in.kind > 1.5 && in.kind < 7.5 && in.kind != 6.0;
+    bool isFish = (in.kind > 1.5 && in.kind < 7.5 && in.kind != 6.0) || (in.kind > 8.5 && in.kind < 11.5);
     if (isFish) c += float3(0.9, 0.95, 1.0) * spec * 0.12;
     // how lit this surface is, apart from its colour: this picks the density of the letter
     float shade = clamp(0.1 + 0.8 * diff + 0.12 * rim + (isFish ? 0.25 * spec : 0.0), 0.0, 0.999);
@@ -148,7 +161,7 @@ fragment GOut fScene(SOut in [[stage_in]], constant Frame& F [[buffer(1)]], bool
     GOut o;
     o.color = float4(c + in.color * g * 0.35, g);
     o.aux = float4(dist, in.kind + shade * 0.98, n.x, n.y);
-    if (k == 3 || k == 4 || k == 5 || k == 7) {
+    if (k == 3 || k == 4 || k == 5 || k == 7 || k == 12) {
         float2 gb = float2(dfdx(in.b), dfdy(in.b));
         float l = length(gb);
         o.aux.zw = l > 1e-6 ? gb / l : float2(0, 1);
@@ -200,7 +213,7 @@ kernel void kAscii(texture2d<float, access::read> col [[texture(0)]], texture2d<
         float lum = clamp(max(cc.r, max(cc.g, cc.b)) * 1.15 + glow * 0.3, 0.0, 1.0);
         int k = int(kind + 0.5);
         float shade = shsum / covered;
-        bool fishy = (k == 2 || k == 3 || k == 4 || k == 5 || k == 7);
+        bool fishy = (k == 2 || k == 3 || k == 4 || k == 5 || k == 7 || k == 9 || k == 10 || k == 11);
         // a silhouette: only around fish bodies, where the water shows through next to them
         float dl = cellDepth(aux, c + int2(-1, 0), size), dr = cellDepth(aux, c + int2(1, 0), size);
         float du = cellDepth(aux, c + int2(0, -1), size), dd = cellDepth(aux, c + int2(0, 1), size);
@@ -213,7 +226,7 @@ kernel void kAscii(texture2d<float, access::read> col [[texture(0)]], texture2d<
             else if (ay > 2.2 * ax) g = (gy < 0) ? '_' : '-';
             else g = (gx * gy > 0) ? '/' : '\\\\';
             ink = cc * 0.9;
-        } else if (k == 3 || k == 4 || k == 5 || k == 7) {
+        } else if (k == 3 || k == 4 || k == 5 || k == 7 || k == 12) {
             // fins and tails: strokes along their rays; the edge of the fin a little brighter
             float2 r = aux.read(uint2(c * 2)).zw;
             float ax = abs(r.x), ay = abs(r.y) * F.params.z;
@@ -279,8 +292,8 @@ kernel void kAscii(texture2d<float, access::read> col [[texture(0)]], texture2d<
     if (F.place.w > 0.5) {
         float z = F.place.z;
         float2 o = F.place.xy;
-        float left = o.x + (float(c.x) * 12.0 + F.place2.x) / z, right = o.x + (float(c.x + 1) * 12.0 + F.place2.x) / z;
-        float top = o.y + (float(c.y) * 18.0 + F.place2.y) / z, bottom = o.y + (float(c.y + 1) * 18.0 + F.place2.y) / z;
+        float left = o.x + (float(c.x) * F.place2.z + F.place2.x) / z, right = o.x + (float(c.x + 1) * F.place2.z + F.place2.x) / z;
+        float top = o.y + (float(c.y) * F.place2.w + F.place2.y) / z, bottom = o.y + (float(c.y + 1) * F.place2.w + F.place2.y) / z;
         float3 pink = float3(1.0, 0.35, 0.85);
         if (floor(bottom / 120.0) > floor(top / 120.0)) { g = '-'; ink = pink; }
         else if (floor(right / 240.0) > floor(left / 240.0)) { g = '|'; ink = pink; }
@@ -309,7 +322,7 @@ kernel void kBlur(texture2d<float, access::read> src [[texture(0)]], texture2d<f
 kernel void kCombine(texture2d<float, access::read> nearT [[texture(0)]], texture2d<float, access::read> farT [[texture(1)]],
                      texture2d<float, access::write> outG [[texture(2)]], uint2 gid [[thread_position_in_grid]]) {
     if (gid.x >= outG.get_width() || gid.y >= outG.get_height()) return;
-    float3 g = 0.75 * nearT.read(gid).rgb + 0.7 * farT.read(gid).rgb;
+    float3 g = 0.9 * nearT.read(gid).rgb + 0.45 * farT.read(gid).rgb;
     outG.write(float4(clamp(g, 0.0, 1.0), 1), gid);
 }
 

@@ -7,6 +7,8 @@ typealias F4 = SIMD4<Float>
 typealias M4 = simd_float4x4
 
 let PI = Float.pi
+// one letter cell, in points
+let CELL_W = 11, CELL_H = 20
 let TWO_PI = 2 * Float.pi
 
 @inline(__always) func clampf(_ x: Float, _ a: Float, _ b: Float) -> Float { min(max(x, a), b) }

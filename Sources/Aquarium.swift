@@ -13,6 +13,10 @@ final class Aquarium {
         let gpu = GPU.shared
         gpu.fish[CLOWN.id] = gpu.upload(buildFish(CLOWN))
         for sp in SPECIES { gpu.fish[sp.id] = gpu.upload(buildFish(sp)) }
+        gpu.fish["crab"] = gpu.upload(buildCrab())
+        gpu.fish["ray"] = gpu.upload(buildRay())
+        gpu.fish["turtle"] = gpu.upload(buildTurtle())
+        gpu.fish["jelly"] = gpu.upload(buildJelly())
     }
 
     func floorAt(_ x: Float) -> Float {

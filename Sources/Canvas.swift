@@ -4,17 +4,18 @@ import simd
 // Every screen is a window onto one shared canvas (in points, y down), laid out like the displays in
 // System Settings, then nudged by the alignment tool.
 struct ScreenPlace {
-    let screen: NSScreen
+    let screen: NSScreen?
+    let frame: CGRect                // the screen (or view) in global points
     let id: String
     var origin: CGPoint          // the screen's top-left on the canvas
     var zoom: Float              // screen points per canvas point
     var floorLift: Float         // the seabed under this screen rises by this share of the main screen's height
-    var cols: Int { max(Int(screen.frame.width / 12), 20) }
-    var rows: Int { max(Int(screen.frame.height / 18), 12) }
+    var cols: Int { max(Int(frame.width) / CELL_W, 8) }
+    var rows: Int { max(Int(frame.height) / CELL_H, 4) }
     // the part of the screen covered by letters, on the canvas
     var gridRect: CGRect {
-        let gw = CGFloat(cols * 12), gh = CGFloat(rows * 18)
-        let gx = (screen.frame.width - gw) / 2, gy = (screen.frame.height - gh) / 2
+        let gw = CGFloat(cols * CELL_W), gh = CGFloat(rows * CELL_H)
+        let gx = (frame.width - gw) / 2, gy = (frame.height - gh) / 2
         return CGRect(x: origin.x + gx / CGFloat(zoom), y: origin.y + gy / CGFloat(zoom),
                       width: gw / CGFloat(zoom), height: gh / CGFloat(zoom))
     }
