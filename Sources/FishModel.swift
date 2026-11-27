@@ -55,6 +55,25 @@ let CLOWN = Species(
     })
 
 let SPECIES: [Species] = [
+    // a designer clownfish: white with chocolate blotches, a dark head with golden lips, dark fins edged in white
+    Species(id: "spotclown", name: "Плямистий клоун", length: 0.95, depth: 0.23, width: 0.62, deepestAt: 0.42, snout: 1.3, peduncle: 0.42,
+            dorsal: [(0.22, 0.52, 0.12, 0.35), (0.52, 0.86, 0.12, 0.6)], anal: (0.6, 0.86, 0.13),
+            tailLength: 0.3, tailFork: 0.0, tailSpread: 0.75, pectoral: 0.19,
+            finColor: hex(0x7A3C24), finEdge: hex(0xDCEAF2), tailColor: hex(0x7E3E26), cruise: 0.55,
+            paint: { s, v in
+                let dark = hex(0x8A4428), white = hex(0xD6D4D0)      // a lighter chocolate, so the blotches still read in letters on black
+                if s < 0.06 { return (hex(0xF6B624), 0.05) }                       // golden lips
+                // the white crescent behind the jaw
+                if s > 0.13 && s < 0.21 && v < 0.05 && v > -0.75 { return (white, 0) }
+                if s < 0.21 { return (dark, 0) }                                   // the dark head
+                func blob(_ cs: Float, _ cv: Float, _ rs: Float, _ rv: Float) -> Bool {
+                    let a = (s - cs) / rs, b = (v - cv) / rv
+                    return a * a + b * b < 1
+                }
+                if blob(0.3, 0.6, 0.07, 0.35) || blob(0.47, 0.2, 0.05, 0.3) || blob(0.62, 0.15, 0.035, 0.22)
+                    || (s > 0.24 && s < 0.46 && v < -0.5) || (s > 0.6 && s < 0.78 && v < -0.62) { return (dark, 0) }
+                return (white, 0)
+            }),
     Species(id: "bluetang", name: "Блакитний хірург", length: 0.95, depth: 0.3, width: 0.45, deepestAt: 0.4, snout: 1.6, peduncle: 0.3,
             dorsal: [(0.15, 0.88, 0.09, 0.5)], anal: (0.42, 0.88, 0.08), tailLength: 0.28, tailFork: 0.6, tailSpread: 0.7,
             pectoral: 0.17, finColor: hex(0x1E3FA8), finEdge: hex(0x0C0C18), tailColor: hex(0xFFD028), cruise: 0.62,
@@ -150,7 +169,7 @@ func buildFish(_ sp: Species) -> Mesh {
         var ring: [UInt32] = []
         for k in 0..<12 {
             let a = TWO_PI * Float(k) / 12
-            let col = hex(0xE8E4D8)
+            let col = sp.id == "spotclown" ? hex(0xE8781C) : hex(0xE8E4D8)     // an orange eye on the spotted clown
             ring.append(m.vertex(F3(x(s) + r * cos(a), cy + r * sin(a), cz), F3(0, 0, side), col, flex: s, kind: .body))
         }
         for k in 0..<12 { m.tri(centre, ring[k], ring[(k + 1) % 12]) }
