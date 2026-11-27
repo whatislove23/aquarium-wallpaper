@@ -31,28 +31,36 @@ func limb(_ m: Mesh, _ pts: [F3], _ rad: [Float], kind: Kind, color: F3, seed: F
 
 func buildCrab() -> Mesh {
     let m = Mesh()
-    let shell = hex(0xD8542E), belly = hex(0xF2B28C)
-    // a wide, flat shell, the body facing +z (crabs walk sideways, along x)
-    blob(m, F3(0, 0.1, 0), F3(0.22, 0.09, 0.16), kind: .body, color: { n in n.y > -0.2 ? shell * (0.8 + 0.3 * n.y) : belly })
-    // eyes on stalks
+    let shell = hex(0xFF5A2A), dark = hex(0x8A1E10), legCol = hex(0xFF8A50), belly = hex(0xFFD2B0)
+    // a wide oval shell, the front facing +z (crabs walk sideways, along x)
+    blob(m, F3(0, 0.14, 0), F3(0.3, 0.1, 0.21), kind: .body, color: { n in
+        n.y > -0.25 ? shell * (0.75 + 0.35 * max(n.y, 0)) : belly }, lat: 12, lon: 24)
+    // eyes on stalks, black beads
     for s: Float in [-1, 1] {
-        limb(m, [F3(s * 0.05, 0.16, 0.12), F3(s * 0.06, 0.24, 0.14)], [0.012, 0.01], kind: .body, color: shell, seed: 0)
-        blob(m, F3(s * 0.06, 0.255, 0.14), F3(0.022, 0.022, 0.022), kind: .body, color: { _ in hex(0x141418) })
+        limb(m, [F3(s * 0.07, 0.2, 0.16), F3(s * 0.09, 0.32, 0.18)], [0.016, 0.013], kind: .body, color: shell, seed: 0)
+        blob(m, F3(s * 0.09, 0.34, 0.18), F3(0.03, 0.03, 0.03), kind: .body, color: { _ in hex(0x0C0C10) })
     }
-    // four legs a side; the phase (seed) alternates so it walks in a ripple
+    // four long legs a side, bent at the knee; the phase (seed) alternates so it walks in a ripple
     for side: Float in [-1, 1] {
         for k in 0..<4 {
-            let z = 0.08 - Float(k) * 0.06
-            let hip = F3(side * 0.2, 0.08, z)
-            let knee = F3(side * 0.34, 0.16, z - 0.02)
-            let foot = F3(side * 0.42, 0.0, z - 0.04)
+            let z = 0.1 - Float(k) * 0.08
+            let hip = F3(side * 0.26, 0.12, z)
+            let knee = F3(side * 0.48, 0.26, z - 0.03)
+            let foot = F3(side * 0.62, 0.0, z - 0.07)
             let phase = Float((k + (side > 0 ? 1 : 0)) % 2) * 0.5
-            limb(m, [hip, knee, foot], [0.02, 0.017, 0.01], kind: .leg, color: shell * 0.9, seed: phase)
+            limb(m, [hip, knee, foot], [0.03, 0.024, 0.012], kind: .leg, color: legCol, seed: phase)
         }
-        // a claw out in front
-        let arm = [F3(side * 0.12, 0.1, 0.13), F3(side * 0.2, 0.14, 0.24), F3(side * 0.16, 0.13, 0.32)]
-        limb(m, arm, [0.025, 0.022, 0.02], kind: .body, color: shell, seed: 0)
-        blob(m, F3(side * 0.15, 0.13, 0.36), F3(0.045, 0.035, 0.06), kind: .body, color: { n in shell * (0.85 + 0.3 * max(n.y, 0)) })
+        // a big claw held up in front: an arm, a fat palm and two fingers that open like pliers
+        let shoulder = F3(side * 0.18, 0.16, 0.18)
+        let elbow = F3(side * 0.34, 0.3, 0.3)
+        let wrist = F3(side * 0.3, 0.42, 0.42)
+        limb(m, [shoulder, elbow, wrist], [0.035, 0.032, 0.03], kind: .body, color: shell, seed: 0)
+        blob(m, wrist + F3(0, 0.04, 0.05), F3(0.07, 0.06, 0.09), kind: .body, color: { n in shell * (0.85 + 0.3 * max(n.y, 0)) })
+        let base = wrist + F3(0, 0.04, 0.12)
+        limb(m, [base + F3(0, 0.03, 0), base + F3(side * 0.02, 0.09, 0.1), base + F3(side * 0.01, 0.06, 0.18)], [0.025, 0.02, 0.01],
+             kind: .body, color: dark, seed: 0)
+        limb(m, [base + F3(0, -0.02, 0), base + F3(side * 0.02, -0.05, 0.1), base + F3(side * 0.01, -0.01, 0.17)], [0.022, 0.018, 0.009],
+             kind: .body, color: dark, seed: 0)
     }
     return m
 }

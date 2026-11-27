@@ -10,6 +10,21 @@ func savePNG(_ img: CGImage, _ path: String) {
 }
 
 let args = CommandLine.arguments
+if let i = args.firstIndex(of: "--crab") {
+    // the crab alone, large, a little from above: <path>.png
+    GPU.shared.fish["crab"] = GPU.shared.upload(buildCrab())
+    let cols = 70, rows = 26
+    let r = ScreenRenderer(cols: cols, rows: rows, px: 2)
+    let eye = F3(0, 0.9, -2.0)
+    let mirror = M4(diagonal: F4(-1, 1, 1, 1))
+    let proj: M4 = perspective(fovY: 0.55, aspect: Float(cols * CELL_W) / Float(rows * CELL_H), near: 0.1, far: 10)
+    let view: M4 = lookAt(eye: eye, target: F3(0, 0.1, 0), up: F3(0, 1, 0))
+    r.viewProj = mirror * proj * view
+    let c = Critter("crab", at: F3(0, -0.1, 0), seed: 1); c.yaw = PI; c.amp = 1; c.phase = 1
+    var f = FrameData(); f.reef = false; f.eye = eye; f.draws = [("crab", c.instance())]
+    if let img = r.snapshot(f, widthPt: cols * CELL_W, heightPt: rows * CELL_H) { savePNG(img, args[i + 1]) }
+    exit(0)
+}
 if let i = args.firstIndex(of: "--portraits") {
     // every species alone, side on, large: <prefix>-<id>.png
     let prefix = args.count > i + 1 ? args[i + 1] : "fish"

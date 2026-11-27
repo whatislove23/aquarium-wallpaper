@@ -163,8 +163,8 @@ final class FishPanel: NSObject {
             }
             return render(id, draws, eye: F3(0, 0.05, -3.4), target: F3(0, 0.02, 0))
         case "crab":
-            let c = Critter("crab", at: F3(0, -0.15, 0), seed: 1); c.scale = 1.0; c.yaw = PI / 2; c.amp = 1; c.phase = 1
-            return render(id, [("crab", c.instance())], eye: F3(0, 0.7, -2.4), target: F3(0, 0.0, 0))
+            let c = Critter("crab", at: F3(0, -0.2, 0), seed: 1); c.scale = 1.0; c.yaw = PI; c.amp = 1; c.phase = 1
+            return render(id, [("crab", c.instance())], eye: F3(0, 0.9, -2.2), target: F3(0, 0.0, 0), fov: 0.5)
         case "jelly":
             let c = Critter("jelly", at: F3(0, 0.3, 0), seed: 1); c.scale = 0.7; c.phase = 1; c.amp = 1
             return render(id, [("jelly", c.instance())], eye: F3(0, 0.0, -3.0), target: F3(0, 0.0, 0))

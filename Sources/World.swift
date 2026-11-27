@@ -197,7 +197,7 @@ final class World {
             if crab == nil {
                 let x = home.x + 1.8
                 crab = Critter("crab", at: F3(x, floorAt(x), 0.6), seed: 3)
-                crab!.scale = 0.75
+                crab!.scale = 1.25
             }
         } else { crab = nil }
         if let v = visitor, !ids.contains(v.id) { visitor = nil }
