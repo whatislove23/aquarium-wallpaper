@@ -179,6 +179,11 @@ final class World {
 
     // the other residents, by id: "school", "crab", and the visitors "ray", "turtle", "jelly"
     var extras: Set<String> = []
+    // the crab keeps to the other screen: the stretch of sand on the far side from the home
+    var crabRange: (Float, Float) {
+        let left = home.x - xMin, right = xMax - home.x
+        return left > right ? (xMin + 0.5, min(home.x - 3.0, xMax - 0.5)) : (max(home.x + 3.0, xMin + 0.5), xMax - 0.5)
+    }
     func setExtras(_ ids: Set<String>) {
         let newly = ids.subtracting(extras)
         extras = ids
@@ -195,9 +200,9 @@ final class World {
         } else { school.removeAll() }
         if ids.contains("crab") {
             if crab == nil {
-                let x = home.x + 1.8
-                crab = Critter("crab", at: F3(x, floorAt(x), 0.6), seed: 3)
-                crab!.scale = 1.25
+                let x = (crabRange.0 + crabRange.1) / 2
+                crab = Critter("crab", at: F3(x, floorAt(x), 1.4), seed: 3)
+                crab!.scale = 0.6
             }
         } else { crab = nil }
         if let v = visitor, !ids.contains(v.id) { visitor = nil }
@@ -467,8 +472,8 @@ final class World {
             if d < 0.08 || c.timer <= 0 {
                 c.timer = c.rng.range(5, 10)
                 c.rest = c.rng.range(1.5, 4)
-                let x = clampf(c.pos.x + c.rng.range(-1.5, 1.5), xMin + 0.5, xMax - 0.5)
-                c.target = F3(x, 0, c.rng.range(0.2, 1.6))
+                let x = clampf(c.pos.x + c.rng.range(-1.5, 1.5), crabRange.0, max(crabRange.0, crabRange.1))
+                c.target = F3(x, 0, c.rng.range(1.0, 2.2))
             } else {
                 let dir = to / d
                 c.pos += dir * speed * dt
